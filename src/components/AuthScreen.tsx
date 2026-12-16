@@ -243,7 +243,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           </form>
         </div>
 
-        <p className="text-center text-[11px] text-ink-muted">
+        <p className="text-balance text-center text-[11px] text-ink-muted">
           Seus dados financeiros ficam salvos com segurança e acessíveis no celular ou computador.
         </p>
       </div>

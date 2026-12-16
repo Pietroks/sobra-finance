@@ -69,7 +69,7 @@ export function formatShortDate(isoDate: string): string {
 
 export const CATEGORY_META: Record<ExpenseCategory, { label: string }> = {
   moradia: { label: 'Moradia / Aluguel' },
-  cartao: { label: 'Fatura Cartão C6' },
+  cartao: { label: 'Fatura do cartão' },
   contas: { label: 'Contas (Luz/Água/Net)' },
   assinaturas: { label: 'Mensalidades / Assinaturas' },
   alimentacao: { label: 'Alimentação' },

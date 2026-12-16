@@ -79,6 +79,7 @@ export function InvestmentsView({
   const [isTaxFree, setIsTaxFree] = useState(false);
 
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
+  const [editInvMode, setEditInvMode] = useState<'deposit' | 'balance'>('deposit');
   const [editCurrentValStr, setEditCurrentValStr] = useState('');
   const [invError, setInvError] = useState<string | null>(null);
 
@@ -151,10 +152,17 @@ export function InvestmentsView({
     }
   }
 
-  async function handleSaveCurrentValue(id: string) {
+  async function handleSaveCurrentValue(inv: InvestmentItem) {
     const val = parseBRLInput(editCurrentValStr);
     if (!Number.isFinite(val) || val < 0) return;
-    const ok = await onUpdateInvestment(id, { currentValue: val });
+    const patch =
+      editInvMode === 'deposit'
+        ? {
+            amountInvested: Number((inv.amountInvested + val).toFixed(2)),
+            currentValue: Number((inv.currentValue + val).toFixed(2)),
+          }
+        : { currentValue: val };
+    const ok = await onUpdateInvestment(inv.id, patch);
     if (ok) setEditingInvId(null);
   }
 
@@ -519,78 +527,108 @@ export function InvestmentsView({
                   {invError}
                 </p>
               )}
-              <input
-                type="text"
-                aria-label="Nome do investimento"
-                placeholder="Nome (Ex: CDB Liquidez Diária C6)"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-              />
-              <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="inv-name" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                  Nome do investimento
+                </label>
                 <input
+                  id="inv-name"
                   type="text"
-                  aria-label="Banco ou corretora"
-                  placeholder="Banco / Corretora"
-                  value={institution}
-                  onChange={(e) => setInstitution(e.target.value)}
-                  className="h-11 rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-                />
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  aria-label="Valor atual investido (R$)"
-                  placeholder="Valor atual (R$)"
-                  value={amountStr}
-                  onChange={(e) => setAmountStr(e.target.value)}
+                  placeholder="Ex: CDB Liquidez Diária"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   required
-                  className="font-mono-num h-11 rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label htmlFor="inv-inst" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                    Banco / Corretora
+                  </label>
+                  <input
+                    id="inv-inst"
+                    type="text"
+                    placeholder="Ex: C6, Nubank, Sofisa"
+                    value={institution}
+                    onChange={(e) => setInstitution(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="inv-amount" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                    Valor atual (R$)
+                  </label>
+                  <input
+                    id="inv-amount"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={amountStr}
+                    onChange={(e) => setAmountStr(e.target.value)}
+                    required
+                    className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <input
-                  type="text"
-                  aria-label="Taxa de rendimento"
-                  placeholder="Taxa (Ex: 102% CDI)"
-                  value={rateLabel}
-                  onChange={(e) => setRateLabel(e.target.value)}
-                  className="h-11 rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-                />
-                <select
-                  aria-label="Liquidez do investimento"
-                  value={liquidity}
-                  onChange={(e) => setLiquidity(e.target.value as LiquidityTier)}
-                  className="h-11 rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
-                >
-                  <option value="imediata_d0">Liquidez Imediata (D+0)</option>
-                  <option value="d1">Resgate D+1</option>
-                  <option value="curto_6m">Curto Prazo (6m)</option>
-                  <option value="medio_12m">Médio Prazo (12m)</option>
-                  <option value="longo">Longo Prazo (+2a)</option>
-                </select>
+                <div>
+                  <label htmlFor="inv-rate" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                    Taxa / Rendimento
+                  </label>
+                  <input
+                    id="inv-rate"
+                    type="text"
+                    placeholder="Ex: 102% CDI"
+                    value={rateLabel}
+                    onChange={(e) => setRateLabel(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="inv-liq" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                    Resgate / Liquidez
+                  </label>
+                  <select
+                    id="inv-liq"
+                    value={liquidity}
+                    onChange={(e) => setLiquidity(e.target.value as LiquidityTier)}
+                    className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
+                  >
+                    <option value="imediata_d0">Liquidez Imediata (D+0)</option>
+                    <option value="d1">Resgate D+1</option>
+                    <option value="curto_6m">Curto Prazo (6m)</option>
+                    <option value="medio_12m">Médio Prazo (12m)</option>
+                    <option value="longo">Longo Prazo (+2a)</option>
+                  </select>
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <select
-                  aria-label="Tipo de investimento"
-                  value={type}
-                  onChange={(e) => {
-                    const next = e.target.value as InvestmentType;
-                    setType(next);
-                    setIsTaxFree(next === 'lci_lca' || next === 'poupanca');
-                  }}
-                  className="h-11 rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink"
-                >
-                  <option value="cdb_liquidez">CDB Liquidez Diária</option>
-                  <option value="tesouro_selic">Tesouro Selic</option>
-                  <option value="lci_lca">LCI / LCA</option>
-                  <option value="conta_remunerada">Conta Remunerada</option>
-                  <option value="etf_rf">ETF Renda Fixa</option>
-                  <option value="poupanca">Poupança</option>
-                  <option value="outro">Outro</option>
-                </select>
+              <div className="flex items-end justify-between gap-2">
+                <div className="flex-1">
+                  <label htmlFor="inv-type" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                    Tipo
+                  </label>
+                  <select
+                    id="inv-type"
+                    value={type}
+                    onChange={(e) => {
+                      const next = e.target.value as InvestmentType;
+                      setType(next);
+                      setIsTaxFree(next === 'lci_lca' || next === 'poupanca');
+                    }}
+                    className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink"
+                  >
+                    <option value="cdb_liquidez">CDB Liquidez Diária</option>
+                    <option value="tesouro_selic">Tesouro Selic</option>
+                    <option value="lci_lca">LCI / LCA</option>
+                    <option value="conta_remunerada">Conta Remunerada</option>
+                    <option value="etf_rf">ETF Renda Fixa</option>
+                    <option value="poupanca">Poupança</option>
+                    <option value="outro">Outro</option>
+                  </select>
+                </div>
 
                 <label
                   htmlFor="inv-taxfree"
@@ -603,7 +641,7 @@ export function InvestmentsView({
                     onChange={(e) => setIsTaxFree(e.target.checked)}
                     className="h-4 w-4 accent-mint"
                   />
-                  Isento de IR
+                  Isento IR
                 </label>
               </div>
 
@@ -653,10 +691,11 @@ export function InvestmentsView({
                           type="button"
                           onClick={() => {
                             setEditingInvId(inv.id);
-                            setEditCurrentValStr(String(inv.currentValue).replace('.', ','));
+                            setEditInvMode('deposit');
+                            setEditCurrentValStr('');
                           }}
                           className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-ink"
-                          aria-label={`Atualizar valor atual de ${inv.name}`}
+                          aria-label={`Aportar ou atualizar ${inv.name}`}
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -675,34 +714,73 @@ export function InvestmentsView({
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
-                          handleSaveCurrentValue(inv.id);
+                          handleSaveCurrentValue(inv);
                         }}
-                        className="mt-3 flex items-center gap-2"
+                        className="mt-3 space-y-2"
                       >
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          aria-label="Novo saldo atualizado do investimento"
-                          value={editCurrentValStr}
-                          onChange={(e) => setEditCurrentValStr(e.target.value)}
-                          className="font-mono-num h-11 flex-1 rounded-xl border border-mint/50 bg-obsidian px-3 text-sm font-bold text-ink focus:outline-none"
-                          autoFocus
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setEditingInvId(null)}
-                          className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary"
-                          aria-label="Cancelar"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="submit"
-                          className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
-                        >
-                          <Check className="h-4 w-4" />
-                          Atualizar
-                        </button>
+                        <div className="grid grid-cols-2 gap-1 rounded-full border border-hairline bg-obsidian p-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditInvMode('deposit');
+                              setEditCurrentValStr('');
+                            }}
+                            className={`h-11 rounded-full text-xs font-bold ${
+                              editInvMode === 'deposit'
+                                ? 'bg-mint text-obsidian'
+                                : 'text-ink-secondary'
+                            }`}
+                          >
+                            + Novo aporte
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditInvMode('balance');
+                              setEditCurrentValStr(String(inv.currentValue).replace('.', ','));
+                            }}
+                            className={`h-11 rounded-full text-xs font-bold ${
+                              editInvMode === 'balance'
+                                ? 'bg-ink text-obsidian'
+                                : 'text-ink-secondary'
+                            }`}
+                          >
+                            Atualizar saldo
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={
+                              editInvMode === 'deposit'
+                                ? 'Valor do novo aporte (R$)'
+                                : 'Novo saldo atualizado (R$)'
+                            }
+                            placeholder={
+                              editInvMode === 'deposit' ? 'Valor do aporte (R$)' : 'Saldo atual (R$)'
+                            }
+                            value={editCurrentValStr}
+                            onChange={(e) => setEditCurrentValStr(e.target.value)}
+                            className="font-mono-num h-11 flex-1 rounded-xl border border-mint/50 bg-obsidian px-3 text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setEditingInvId(null)}
+                            className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary"
+                            aria-label="Cancelar"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="submit"
+                            className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
+                          >
+                            <Check className="h-4 w-4" />
+                            Salvar
+                          </button>
+                        </div>
                       </form>
                     )}
                   </div>

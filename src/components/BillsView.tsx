@@ -234,32 +234,56 @@ export function BillsView({
                       {editError}
                     </p>
                   )}
-                <input
-                  type="text"
-                  aria-label="Editar nome da conta"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label="Editar valor da conta"
-                    value={editAmount}
-                    onChange={(e) => setEditAmount(e.target.value)}
-                    className="font-mono-num h-11 rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    max={31}
-                    aria-label="Editar dia de vencimento"
-                    value={editDay}
-                    onChange={(e) => setEditDay(Number(e.target.value) || 10)}
-                    className="font-mono-num h-11 rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
-                  />
-                </div>
+                  <div>
+                    <label
+                      htmlFor={`edit-bill-title-${bill.id}`}
+                      className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                    >
+                      Nome da conta
+                    </label>
+                    <input
+                      id={`edit-bill-title-${bill.id}`}
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label
+                        htmlFor={`edit-bill-amount-${bill.id}`}
+                        className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                      >
+                        Valor mensal (R$)
+                      </label>
+                      <input
+                        id={`edit-bill-amount-${bill.id}`}
+                        type="text"
+                        inputMode="decimal"
+                        value={editAmount}
+                        onChange={(e) => setEditAmount(e.target.value)}
+                        className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`edit-bill-day-${bill.id}`}
+                        className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                      >
+                        Dia de vencimento
+                      </label>
+                      <input
+                        id={`edit-bill-day-${bill.id}`}
+                        type="number"
+                        min={1}
+                        max={31}
+                        value={editDay}
+                        onChange={(e) => setEditDay(Number(e.target.value) || 10)}
+                        className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
+                      />
+                    </div>
+                  </div>
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
@@ -325,7 +349,7 @@ export function BillsView({
                       : 'border border-hairline bg-surface-elevated text-ink-secondary'
                   }`}
                 >
-                  {bill.active ? 'Ativa' : 'Pausa'}
+                  {bill.active ? 'Ativa' : 'Pausada'}
                 </button>
                 <button
                   type="button"

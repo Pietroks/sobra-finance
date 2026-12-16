@@ -120,7 +120,11 @@ export function FinanceApp() {
       }
 
       setUser(meData.user);
-      const finRes = await fetch('/api/finance', { cache: 'no-store' });
+      const [finRes, liveRates] = await Promise.all([
+        fetch('/api/finance', { cache: 'no-store' }),
+        fetchMarketRates(),
+      ]);
+      setRates(liveRates);
       if (finRes.ok) {
         const finData = (await finRes.json()) as FinanceState;
         setState(finData);
@@ -141,7 +145,6 @@ export function FinanceApp() {
       // ignore
     }
     loadFinanceData();
-    fetchMarketRates().then(setRates);
 
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -281,10 +284,20 @@ export function FinanceApp() {
   async function handleTogglePaid(txId: string) {
     const target = state?.transactions.find((t) => t.id === txId);
     if (!target) return;
-    await handleUpdateTransaction(txId, { isPaid: !target.isPaid });
+    const nextPaid = !target.isPaid;
+    const ok = await handleUpdateTransaction(txId, { isPaid: nextPaid });
+    if (ok && nextPaid && target.isMandatory) {
+      scheduleUndoableDelete({
+        label: `"${target.title}" marcada como paga`,
+        undo: () => {
+          void handleUpdateTransaction(txId, { isPaid: false });
+        },
+        commit: async () => {},
+      });
+    }
   }
 
-  // Marca uma conta fixa ativa diretamente como paga na Home em 1 toque
+  // Marca uma conta fixa ativa diretamente como paga na Home em 1 toque (com Desfazer)
   async function handlePayRecurringBill(bill: RecurringBill) {
     const dayStr = String(Math.min(bill.dayOfMonth, 28)).padStart(2, '0');
     const tx: Transaction = {
@@ -301,7 +314,63 @@ export function FinanceApp() {
       recurringRuleId: bill.id,
       source: 'manual',
     };
-    await handleSaveTransactions([tx]);
+    try {
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transactions: [tx] }),
+      });
+      if (!res.ok) throw new Error('failed');
+      const data = await res.json();
+      const createdTx = data.transactions?.[0] as Transaction | undefined;
+      if (!createdTx) return;
+      setState((prev) =>
+        prev ? { ...prev, transactions: [createdTx, ...prev.transactions] } : prev
+      );
+      scheduleUndoableDelete({
+        label: `"${bill.title}" marcada como paga`,
+        undo: () => {
+          setState((prev) =>
+            prev
+              ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== createdTx.id) }
+              : prev
+          );
+          void fetch(`/api/transactions/${createdTx.id}`, { method: 'DELETE' });
+        },
+        commit: async () => {},
+      });
+    } catch {
+      notifyError('Não foi possível marcar a conta como paga.');
+    }
+  }
+
+  async function handleImportCsvTransactions(
+    incoming: Transaction[]
+  ): Promise<{ added: number; skipped: number } | null> {
+    const existingKeys = new Set(
+      (state?.transactions ?? []).map(
+        (t) => `${t.date}|${t.amount.toFixed(2)}|${t.title.trim().toLowerCase()}`
+      )
+    );
+    const unique: Transaction[] = [];
+    let skipped = 0;
+
+    for (const tx of incoming) {
+      const key = `${tx.date}|${tx.amount.toFixed(2)}|${tx.title.trim().toLowerCase()}`;
+      if (existingKeys.has(key)) {
+        skipped++;
+      } else {
+        existingKeys.add(key);
+        unique.push(tx);
+      }
+    }
+
+    if (unique.length === 0) {
+      return { added: 0, skipped };
+    }
+
+    const ok = await handleSaveTransactions(unique);
+    return ok ? { added: unique.length, skipped } : null;
   }
 
   function handleDeleteTx(txId: string) {
@@ -486,6 +555,12 @@ export function FinanceApp() {
   }
 
   async function handleLogout() {
+    if (undoTimerRef.current && pendingUndo) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+      await pendingUndo.commit();
+      setPendingUndo(null);
+    }
     await fetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setState(null);
@@ -539,7 +614,9 @@ export function FinanceApp() {
             summary={summary}
             monthTransactions={monthTransactions}
             existingRuleIdsInMonth={existingRuleIdsInMonth}
+            isCurrentMonth={monthKey === getMonthKey()}
             hideValues={hideValues}
+            onGoToCurrentMonth={() => setMonthKey(getMonthKey())}
             onReconcileTodayBalance={handleReconcileTodayBalance}
             onTogglePaid={handleTogglePaid}
             onPayRecurringBill={handlePayRecurringBill}
@@ -611,7 +688,7 @@ export function FinanceApp() {
                   setQuickAddOpen(true);
                 }}
                 onDelete={handleDeleteTx}
-                onImportTransactions={(txs) => handleSaveTransactions(txs)}
+                onImportTransactions={handleImportCsvTransactions}
               />
             ) : (
               <BillsView

@@ -11,7 +11,9 @@ interface HomeViewProps {
   summary: MonthlySummary;
   monthTransactions: Transaction[];
   existingRuleIdsInMonth: Set<string>;
+  isCurrentMonth: boolean;
   hideValues: boolean;
+  onGoToCurrentMonth: () => void;
   onReconcileTodayBalance: (targetTodayBalance: number) => void;
   onTogglePaid: (txId: string) => void;
   onPayRecurringBill: (bill: RecurringBill) => void;
@@ -30,7 +32,9 @@ export function HomeView({
   summary,
   monthTransactions,
   existingRuleIdsInMonth,
+  isCurrentMonth,
   hideValues,
+  onGoToCurrentMonth,
   onReconcileTodayBalance,
   onTogglePaid,
   onPayRecurringBill,
@@ -108,14 +112,24 @@ export function HomeView({
           <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">
             Sobra livre do mês
           </span>
-          <button
-            type="button"
-            onClick={() => (editingBalance ? setEditingBalance(false) : openBalanceEditor())}
-            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary transition hover:text-ink"
-          >
-            <Pencil className="h-3.5 w-3.5 text-mint" />
-            Conciliar saldo
-          </button>
+          {isCurrentMonth ? (
+            <button
+              type="button"
+              onClick={() => (editingBalance ? setEditingBalance(false) : openBalanceEditor())}
+              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary transition hover:text-ink"
+            >
+              <Pencil className="h-3.5 w-3.5 text-mint" />
+              Conciliar saldo
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onGoToCurrentMonth}
+              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-mint/30 bg-mint/10 px-3.5 text-xs font-semibold text-mint"
+            >
+              Voltar p/ mês atual
+            </button>
+          )}
         </div>
 
         <h1
@@ -132,7 +146,7 @@ export function HomeView({
             : 'Depois de pagar o que ainda falta neste mês'}
         </p>
 
-        {editingBalance && (
+        {editingBalance && isCurrentMonth && (
           <form
             onSubmit={handleSaveBalance}
             className="mt-3.5 space-y-2 rounded-2xl border border-mint/50 bg-surface p-3"
@@ -163,10 +177,17 @@ export function HomeView({
                 />
               </div>
               <button
+                type="button"
+                onClick={() => setEditingBalance(false)}
+                className="h-11 shrink-0 rounded-xl border border-hairline bg-surface-elevated px-3 text-xs font-semibold text-ink-secondary"
+              >
+                Cancelar
+              </button>
+              <button
                 type="submit"
                 className="h-11 shrink-0 rounded-xl bg-mint px-4 text-xs font-bold text-obsidian"
               >
-                Atualizar
+                Salvar
               </button>
             </div>
           </form>
@@ -176,22 +197,32 @@ export function HomeView({
       {/* TRILHA PROPORCIONAL: Em conta → Faltam pagar → Sobra (fecha exato no dia de hoje) */}
       <section className="rounded-2xl border border-hairline bg-surface p-4">
         <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface-elevated">
-          {pendingPct > 0 && (
-            <div
-              className="h-full rounded-l-full bg-amber-bill transition-all duration-300"
-              style={{ width: `${pendingPct}%` }}
-            />
-          )}
-          {freePct > 0 && (
-            <div
-              className="h-full rounded-r-full bg-mint transition-all duration-300"
-              style={{ width: `${freePct}%` }}
-            />
+          {isNegative ? (
+            <div className="h-full w-full rounded-full bg-coral transition-all duration-300" />
+          ) : (
+            <>
+              {pendingPct > 0 && (
+                <div
+                  className="h-full rounded-l-full bg-amber-bill transition-all duration-300"
+                  style={{ width: `${pendingPct}%` }}
+                />
+              )}
+              {freePct > 0 && (
+                <div
+                  className="h-full rounded-r-full bg-mint transition-all duration-300"
+                  style={{ width: `${freePct}%` }}
+                />
+              )}
+            </>
           )}
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-1">
-          <button type="button" onClick={openBalanceEditor} className="min-h-[44px] text-left">
+          <button
+            type="button"
+            onClick={() => (isCurrentMonth ? openBalanceEditor() : onGoToCurrentMonth())}
+            className="min-h-[44px] text-left"
+          >
             <span className="block max-w-[96px] truncate text-[11px] font-medium text-ink-secondary">
               {shortAccountLabel}
             </span>
@@ -252,7 +283,15 @@ export function HomeView({
           Registrar gasto
         </button>
 
-        {isPositive ? (
+        {!hasAnyMandatorySetup ? (
+          <button
+            type="button"
+            onClick={onGoToBills}
+            className="flex h-12 items-center justify-center rounded-full bg-mint text-sm font-bold text-obsidian transition hover:brightness-105 active:scale-[0.98]"
+          >
+            Cadastrar fixa
+          </button>
+        ) : isPositive ? (
           <button
             type="button"
             onClick={onGoToInvestSimulator}
@@ -297,9 +336,14 @@ export function HomeView({
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={openBalanceEditor}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface-elevated px-4 text-xs font-semibold text-ink"
+                  onClick={() => (isCurrentMonth ? openBalanceEditor() : onGoToCurrentMonth())}
+                  className={`inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-xs font-semibold ${
+                    summary.currentCashBalance > 0
+                      ? 'border-mint/35 bg-mint/10 text-mint'
+                      : 'border-hairline bg-surface-elevated text-ink'
+                  }`}
                 >
+                  {summary.currentCashBalance > 0 && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
                   1. Saldo de hoje
                 </button>
                 <button

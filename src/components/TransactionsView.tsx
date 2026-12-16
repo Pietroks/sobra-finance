@@ -6,7 +6,7 @@ import { Transaction } from '../types/finance';
 import { CATEGORY_META, formatBRL, formatShortDate } from '../lib/format';
 import { parseC6Csv } from '../lib/csvC6';
 
-export type TransactionFilterMode = 'all' | 'mandatory' | 'variable' | 'income' | 'pending';
+export type TransactionFilterMode = 'all' | 'mandatory' | 'variable' | 'income';
 
 interface TransactionsViewProps {
   transactions: Transaction[];
@@ -15,7 +15,7 @@ interface TransactionsViewProps {
   onTogglePaid: (txId: string) => void;
   onEdit: (tx: Transaction) => void;
   onDelete: (txId: string) => void;
-  onImportTransactions: (txs: Transaction[]) => Promise<boolean>;
+  onImportTransactions: (txs: Transaction[]) => Promise<{ added: number; skipped: number } | null>;
 }
 
 export function TransactionsView({
@@ -28,6 +28,7 @@ export function TransactionsView({
   onImportTransactions,
 }: TransactionsViewProps) {
   const [filter, setFilter] = useState<TransactionFilterMode>(initialFilter);
+  const [onlyPending, setOnlyPending] = useState(false);
   const [query, setQuery] = useState('');
   const [importFeedback, setImportFeedback] = useState<{
     text: string;
@@ -45,7 +46,7 @@ export function TransactionsView({
     if (filter === 'mandatory' && !(t.kind === 'expense' && t.isMandatory)) return false;
     if (filter === 'variable' && !(t.kind === 'expense' && !t.isMandatory)) return false;
     if (filter === 'income' && t.kind !== 'income') return false;
-    if (filter === 'pending' && t.isPaid) return false;
+    if (onlyPending && t.isPaid) return false;
     if (normalizedQuery) {
       const catLabel = CATEGORY_META[t.category]?.label.toLowerCase() ?? '';
       return (
@@ -68,12 +69,24 @@ export function TransactionsView({
           isError: true,
         });
       } else {
-        const ok = await onImportTransactions(parsed);
-        setImportFeedback(
-          ok
-            ? { text: `${parsed.length} lançamentos importados do CSV!`, isError: false }
-            : { text: 'Falha ao importar os lançamentos. Tente novamente.', isError: true }
-        );
+        const res = await onImportTransactions(parsed);
+        if (!res) {
+          setImportFeedback({
+            text: 'Falha ao importar os lançamentos. Tente novamente.',
+            isError: true,
+          });
+        } else if (res.added === 0 && res.skipped > 0) {
+          setImportFeedback({
+            text: `Todos os ${res.skipped} lançamentos do CSV já estavam cadastrados (nenhum duplicado criado).`,
+            isError: false,
+          });
+        } else {
+          const skipText = res.skipped > 0 ? ` (${res.skipped} duplicados ignorados)` : '';
+          setImportFeedback({
+            text: `${res.added} lançamento${res.added > 1 ? 's' : ''} importado${res.added > 1 ? 's' : ''}${skipText}!`,
+            isError: false,
+          });
+        }
       }
       setTimeout(() => setImportFeedback(null), 5000);
     };
@@ -101,7 +114,7 @@ export function TransactionsView({
           ref={fileRef}
           type="file"
           accept=".csv,text/csv"
-          aria-label="Importar arquivo CSV do C6 Bank"
+          aria-label="Importar extrato ou fatura CSV"
           onChange={handleCsvUpload}
           className="hidden"
         />
@@ -111,7 +124,7 @@ export function TransactionsView({
           className="flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-surface-elevated"
         >
           <Upload className="h-3.5 w-3.5 text-ink-secondary" />
-          CSV C6
+          Importar CSV
         </button>
       </div>
 
@@ -128,31 +141,46 @@ export function TransactionsView({
         </div>
       )}
 
-      {/* Filtros (4 grupos principais) */}
-      <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-        {(
-          [
-            ['all', 'Todos'],
-            ['mandatory', 'Obrigatórias'],
-            ['variable', 'Livres'],
-            ['income', 'Entradas'],
-            ['pending', 'Pendentes'],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={filter === key}
-            onClick={() => setFilter(key)}
-            className={`h-11 shrink-0 rounded-full px-4 text-xs font-semibold transition ${
-              filter === key
-                ? 'bg-ink text-obsidian'
-                : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+      {/* Filtros: exatamente 4 categorias + toggle "Só pendentes" */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-4 gap-1.5">
+          {(
+            [
+              ['all', 'Todos'],
+              ['mandatory', 'Obrig.'],
+              ['variable', 'Livres'],
+              ['income', 'Entradas'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className={`h-11 rounded-full text-xs font-semibold transition ${
+                filter === key
+                  ? 'bg-ink text-obsidian'
+                  : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <label
+          htmlFor="tx-only-pending"
+          className="inline-flex min-h-[44px] items-center gap-2 px-1 text-xs font-medium text-ink-secondary"
+        >
+          <input
+            id="tx-only-pending"
+            type="checkbox"
+            checked={onlyPending}
+            onChange={(e) => setOnlyPending(e.target.checked)}
+            className="h-4 w-4 accent-amber-bill"
+          />
+          Mostrar apenas pendentes
+        </label>
       </div>
 
       {filtered.length === 0 ? (

@@ -443,18 +443,24 @@ export function QuickAddModal({
 
           {showAdvanced && (
             <div className="space-y-3 rounded-2xl border border-hairline bg-obsidian/70 p-3">
-              {kind === 'expense' && !isEditing && (
+              {!isEditing && (
                 <div>
                   <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
                     Repetição
                   </span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        ['daily', 'Avulso'],
-                        ['recurring', 'Fixo mensal'],
-                        ['installment', 'Parcelado'],
-                      ] as const
+                  <div
+                    className={`grid gap-1.5 ${kind === 'expense' ? 'grid-cols-3' : 'grid-cols-2'}`}
+                  >
+                    {(kind === 'expense'
+                      ? ([
+                          ['daily', 'Avulso'],
+                          ['recurring', 'Fixo mensal'],
+                          ['installment', 'Parcelado'],
+                        ] as const)
+                      : ([
+                          ['daily', 'Avulso'],
+                          ['recurring', 'Fixo mensal'],
+                        ] as const)
                     ).map(([key, label]) => (
                       <button
                         key={key}
@@ -462,7 +468,9 @@ export function QuickAddModal({
                         aria-pressed={frequency === key}
                         onClick={() => {
                           setFrequency(key);
-                          if (key === 'recurring' || key === 'installment') setIsMandatory(true);
+                          if (kind === 'expense' && (key === 'recurring' || key === 'installment')) {
+                            setIsMandatory(true);
+                          }
                         }}
                         className={`h-11 rounded-xl text-xs font-semibold transition ${
                           frequency === key
