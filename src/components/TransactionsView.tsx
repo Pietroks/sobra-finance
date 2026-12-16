@@ -185,10 +185,31 @@ export function TransactionsView({
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-hairline bg-surface p-8 text-center">
-          <p className="text-sm font-semibold text-ink">Nenhum lançamento encontrado</p>
-          <p className="mt-1 text-xs text-ink-secondary">
-            Toque no botão + na barra inferior para registrar um gasto ou entrada.
-          </p>
+          {transactions.length > 0 && (filter !== 'all' || onlyPending || normalizedQuery) ? (
+            <>
+              <p className="text-sm font-semibold text-ink">
+                Nenhum lançamento com esses filtros
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFilter('all');
+                  setOnlyPending(false);
+                  setQuery('');
+                }}
+                className="mt-3 inline-flex h-11 items-center rounded-full bg-surface-elevated px-4 text-xs font-bold text-mint border border-hairline"
+              >
+                Limpar filtros
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-ink">Nenhum lançamento neste mês</p>
+              <p className="mt-1 text-xs text-ink-secondary">
+                Toque no botão + na barra inferior para registrar um gasto ou entrada.
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">

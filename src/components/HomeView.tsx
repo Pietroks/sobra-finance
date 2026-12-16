@@ -54,6 +54,7 @@ export function HomeView({
 }: HomeViewProps) {
   const [editingBalance, setEditingBalance] = useState(false);
   const [balanceInput, setBalanceInput] = useState(String(summary.currentCashBalance.toFixed(2)));
+  const [balanceIsNegative, setBalanceIsNegative] = useState(false);
   const [balanceError, setBalanceError] = useState<string | null>(null);
 
   const todayDay = new Date().getDate();
@@ -102,19 +103,21 @@ export function HomeView({
 
   function openBalanceEditor() {
     setBalanceError(null);
+    setBalanceIsNegative(summary.currentCashBalance < 0);
     setBalanceInput(numberToCurrencyMask(summary.currentCashBalance));
     setEditingBalance(true);
   }
 
   function handleSaveBalance(e: React.FormEvent) {
     e.preventDefault();
-    const val = parseBRLInput(balanceInput);
-    if (!Number.isFinite(val)) {
+    const rawVal = balanceInput.trim() === '' ? 0 : parseBRLInput(balanceInput);
+    if (!Number.isFinite(rawVal)) {
       setBalanceError('Digite um valor numérico válido.');
       return;
     }
+    const signedVal = balanceIsNegative && rawVal > 0 ? -rawVal : rawVal;
     setBalanceError(null);
-    onReconcileTodayBalance(val);
+    onReconcileTodayBalance(signedVal);
     setEditingBalance(false);
   }
 
@@ -180,7 +183,19 @@ export function HomeView({
                 {balanceError}
               </p>
             )}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setBalanceIsNegative((v) => !v)}
+                aria-label={balanceIsNegative ? 'Mudar para saldo positivo' : 'Mudar para saldo negativo'}
+                className={`font-mono-num flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-base font-bold transition ${
+                  balanceIsNegative
+                    ? 'border-coral/50 bg-coral/15 text-coral'
+                    : 'border-hairline bg-surface-elevated text-ink-secondary hover:text-ink'
+                }`}
+              >
+                {balanceIsNegative ? '−' : '+'}
+              </button>
               <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
                 <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
                 <input
@@ -196,7 +211,7 @@ export function HomeView({
               <button
                 type="button"
                 onClick={() => setEditingBalance(false)}
-                className="h-11 shrink-0 rounded-xl border border-hairline bg-surface-elevated px-3 text-xs font-semibold text-ink-secondary"
+                className="h-11 shrink-0 rounded-xl border border-hairline bg-surface-elevated px-2.5 text-xs font-semibold text-ink-secondary"
               >
                 Cancelar
               </button>
@@ -268,7 +283,7 @@ export function HomeView({
                   isNegative ? 'bg-coral' : isPositive ? 'bg-mint' : 'bg-ink-muted'
                 }`}
               />
-              {isCurrentMonth ? 'Sobra' : 'Saldo'}
+              {isNegative ? 'Falta' : isCurrentMonth ? 'Sobra' : 'Saldo'}
             </span>
             <span
               className={`font-mono-num mt-0.5 block whitespace-nowrap text-xs font-bold sm:text-[13px] ${

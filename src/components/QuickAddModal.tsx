@@ -201,15 +201,18 @@ export function QuickAddModal({
 
     let ok = false;
     if (kind === 'expense' && frequency === 'installment' && installments > 1) {
-      const perInstallment = Number((numeric / installments).toFixed(2));
+      const totalCents = Math.round(numeric * 100);
+      const baseCents = Math.floor(totalCents / installments);
+      const remainderCents = totalCents - baseCents * installments;
       const created: Transaction[] = [];
       for (let i = 0; i < installments; i++) {
         const targetMonth = shiftMonth(txMonthKey, i);
         const dayStr = String(Math.min(dayOfMonth, 28)).padStart(2, '0');
+        const cents = i === installments - 1 ? baseCents + remainderCents : baseCents;
         created.push({
           id: createId('tx'),
           title: `${title.trim()} (${i + 1}/${installments})`,
-          amount: perInstallment,
+          amount: Number((cents / 100).toFixed(2)),
           kind: 'expense',
           category,
           date: `${targetMonth}-${dayStr}`,
@@ -443,142 +446,139 @@ export function QuickAddModal({
             </div>
           </div>
 
-          {/* Divulgação progressiva: Mais opções (Frequência, Obrigatória, Status) */}
+          {/* Repetição (Avulso / Fixo mensal / Parcelado) sempre visível no nível principal */}
+          {!isEditing && (
+            <div>
+              <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
+                Tipo de lançamento
+              </span>
+              <div
+                className={`grid gap-1.5 ${kind === 'expense' ? 'grid-cols-3' : 'grid-cols-2'}`}
+              >
+                {(kind === 'expense'
+                  ? ([
+                      ['daily', 'Avulso'],
+                      ['recurring', 'Fixo mensal'],
+                      ['installment', 'Parcelado'],
+                    ] as const)
+                  : ([
+                      ['daily', 'Avulso'],
+                      ['recurring', 'Fixo mensal'],
+                    ] as const)
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={frequency === key}
+                    onClick={() => {
+                      setFrequency(key);
+                      if (kind === 'expense' && (key === 'recurring' || key === 'installment')) {
+                        setIsMandatory(true);
+                      }
+                    }}
+                    className={`h-11 rounded-xl text-xs font-semibold transition ${
+                      frequency === key
+                        ? 'bg-ink text-obsidian'
+                        : 'border border-hairline bg-obsidian text-ink-secondary'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {kind === 'expense' && !isEditing && frequency === 'installment' && (
+            <div className="space-y-2 rounded-xl border border-hairline bg-obsidian p-3">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="qa-installments"
+                  className="text-xs font-medium text-ink-secondary"
+                >
+                  Número de parcelas
+                </label>
+                <input
+                  id="qa-installments"
+                  type="number"
+                  min={2}
+                  max={36}
+                  value={installments}
+                  onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
+                  className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-surface text-center text-sm font-bold text-ink"
+                />
+              </div>
+              {(() => {
+                const parsedTotal = parseBRLInput(amountStr);
+                const startM = date.slice(0, 7);
+                const endM = shiftMonth(startM, Math.max(installments - 1, 0));
+                const perVal =
+                  Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal / installments : 0;
+                return (
+                  <p className="text-[11px] leading-relaxed text-mint">
+                    Serão criadas <strong>{installments} parcelas</strong>
+                    {perVal > 0 ? ` de ${formatBRL(perVal)}` : ''}:{' '}
+                    <strong>{formatMonthLabel(startM)}</strong> →{' '}
+                    <strong>{formatMonthLabel(endM)}</strong>
+                  </p>
+                );
+              })()}
+            </div>
+          )}
+
+          {!isEditing && frequency === 'recurring' && (
+            <div className="flex items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-[11px] text-ink-secondary">
+              <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-bill" />
+              Entra automaticamente todo mês na sua lista de contas fixas.
+            </div>
+          )}
+
+          {/* Divulgação progressiva: Status e Obrigatória */}
           <button
             type="button"
             onClick={() => setShowAdvanced((v) => !v)}
             className="flex h-11 w-full items-center justify-between rounded-xl border border-hairline bg-obsidian px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
           >
             <span>
-              Mais opções ({isMandatory ? 'Obrigatória' : 'Livre'} •{' '}
+              Status e prioridade ({isMandatory ? 'Obrigatória' : 'Livre'} •{' '}
               {isPaid ? (kind === 'income' ? 'Recebido' : 'Pago') : 'Pendente'})
             </span>
             {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
 
           {showAdvanced && (
-            <div className="space-y-3 rounded-2xl border border-hairline bg-obsidian/70 p-3">
-              {!isEditing && (
-                <div>
-                  <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
-                    Repetição
-                  </span>
-                  <div
-                    className={`grid gap-1.5 ${kind === 'expense' ? 'grid-cols-3' : 'grid-cols-2'}`}
-                  >
-                    {(kind === 'expense'
-                      ? ([
-                          ['daily', 'Avulso'],
-                          ['recurring', 'Fixo mensal'],
-                          ['installment', 'Parcelado'],
-                        ] as const)
-                      : ([
-                          ['daily', 'Avulso'],
-                          ['recurring', 'Fixo mensal'],
-                        ] as const)
-                    ).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-pressed={frequency === key}
-                        onClick={() => {
-                          setFrequency(key);
-                          if (kind === 'expense' && (key === 'recurring' || key === 'installment')) {
-                            setIsMandatory(true);
-                          }
-                        }}
-                        className={`h-11 rounded-xl text-xs font-semibold transition ${
-                          frequency === key
-                            ? 'bg-ink text-obsidian'
-                            : 'border border-hairline bg-surface text-ink-secondary'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {kind === 'expense' && !isEditing && frequency === 'installment' && (
-                <div className="space-y-2 rounded-xl border border-hairline bg-surface p-3">
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="qa-installments"
-                      className="text-xs font-medium text-ink-secondary"
-                    >
-                      Número de parcelas
-                    </label>
-                    <input
-                      id="qa-installments"
-                      type="number"
-                      min={2}
-                      max={36}
-                      value={installments}
-                      onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
-                      className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-obsidian text-center text-sm font-bold text-ink"
-                    />
-                  </div>
-                  {(() => {
-                    const parsedTotal = parseBRLInput(amountStr);
-                    const startM = date.slice(0, 7);
-                    const endM = shiftMonth(startM, Math.max(installments - 1, 0));
-                    const perVal =
-                      Number.isFinite(parsedTotal) && parsedTotal > 0
-                        ? parsedTotal / installments
-                        : 0;
-                    return (
-                      <p className="text-[11px] leading-relaxed text-mint">
-                        Serão criadas <strong>{installments} parcelas</strong>
-                        {perVal > 0 ? ` de ${formatBRL(perVal)}` : ''}:{' '}
-                        <strong>{formatMonthLabel(startM)}</strong> →{' '}
-                        <strong>{formatMonthLabel(endM)}</strong>
-                      </p>
-                    );
-                  })()}
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-2">
-                {kind === 'expense' && (
-                  <button
-                    type="button"
-                    aria-pressed={isMandatory}
-                    onClick={() => setIsMandatory((v) => !v)}
-                    className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
-                      isMandatory
-                        ? 'border-amber-bill/40 bg-amber-bill/10 text-amber-bill'
-                        : 'border-hairline bg-surface text-ink-secondary'
-                    }`}
-                  >
-                    <ShieldAlert className="h-4 w-4" />
-                    {isMandatory ? 'Obrigatória' : 'Gasto livre'}
-                  </button>
-                )}
-
+            <div className="grid grid-cols-2 gap-2 rounded-2xl border border-hairline bg-obsidian/70 p-3">
+              {kind === 'expense' && (
                 <button
                   type="button"
-                  aria-pressed={isPaid}
-                  onClick={() => setIsPaid((v) => !v)}
+                  aria-pressed={isMandatory}
+                  onClick={() => setIsMandatory((v) => !v)}
                   className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
-                    kind === 'income' ? 'col-span-2' : ''
-                  } ${
-                    isPaid
-                      ? 'border-mint/40 bg-mint/10 text-mint'
+                    isMandatory
+                      ? 'border-amber-bill/40 bg-amber-bill/10 text-amber-bill'
                       : 'border-hairline bg-surface text-ink-secondary'
                   }`}
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {isPaid ? (kind === 'income' ? 'Já recebido' : 'Já pago') : 'Pendente'}
+                  <ShieldAlert className="h-4 w-4" />
+                  {isMandatory ? 'Obrigatória' : 'Gasto livre'}
                 </button>
-              </div>
-
-              {!isEditing && frequency === 'recurring' && (
-                <div className="flex items-center gap-2 rounded-xl border border-hairline bg-surface px-3 py-2 text-[11px] text-ink-secondary">
-                  <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-bill" />
-                  Entra nas suas contas fixas para aparecer automaticamente todo mês.
-                </div>
               )}
+
+              <button
+                type="button"
+                aria-pressed={isPaid}
+                onClick={() => setIsPaid((v) => !v)}
+                className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
+                  kind === 'income' ? 'col-span-2' : ''
+                } ${
+                  isPaid
+                    ? 'border-mint/40 bg-mint/10 text-mint'
+                    : 'border-hairline bg-surface text-ink-secondary'
+                }`}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {isPaid ? (kind === 'income' ? 'Já recebido' : 'Já pago') : 'Pendente'}
+              </button>
             </div>
           )}
 

@@ -53,7 +53,10 @@ export function SettingsView({
       </h1>
 
       {statusMsg && (
-        <div className="rounded-2xl border border-mint/30 bg-mint/10 px-4 py-3 text-xs font-semibold text-mint">
+        <div
+          role="status"
+          className="rounded-2xl border border-mint/30 bg-mint/10 px-4 py-3 text-xs font-semibold text-mint"
+        >
           {statusMsg}
         </div>
       )}

@@ -180,6 +180,12 @@ export function FinanceApp() {
     [state, monthKey]
   );
 
+  // Resumo sempre ancorado no mês atual para a aba Investir (evita mudar meta ao navegar meses)
+  const currentMonthSummary = useMemo(
+    () => (state ? computeMonthlySummary(state, getMonthKey()) : null),
+    [state]
+  );
+
   const existingRuleIdsInMonth = useMemo(() => {
     return new Set(
       monthTransactions
@@ -367,7 +373,16 @@ export function FinanceApp() {
               ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== createdTx.id) }
               : prev
           );
-          void fetch(`/api/transactions/${createdTx.id}`, { method: 'DELETE' });
+          fetch(`/api/transactions/${createdTx.id}`, { method: 'DELETE' })
+            .then((r) => {
+              if (!r.ok) throw new Error('failed');
+            })
+            .catch(() => {
+              setState((prev) =>
+                prev ? { ...prev, transactions: [createdTx, ...prev.transactions] } : prev
+              );
+              notifyError('Não foi possível desfazer o pagamento. Tente novamente.');
+            });
         },
         commit: async () => {},
       });
@@ -623,7 +638,7 @@ export function FinanceApp() {
         onChangeMonth={setMonthKey}
         hideValues={hideValues}
         onToggleHideValues={toggleHideValues}
-        hideMonthPicker={activeTab === 'settings'}
+        hideMonthPicker={activeTab === 'settings' || activeTab === 'investments'}
       />
 
       {errorToast && (
@@ -772,12 +787,12 @@ export function FinanceApp() {
           </div>
         )}
 
-        {activeTab === 'investments' && (
+        {activeTab === 'investments' && currentMonthSummary && (
           <InvestmentsView
             investments={state.investments}
             rates={rates}
-            monthlyMandatoryExpenses={summary.mandatoryTotal}
-            freeSurplusThisMonth={summary.availableAfterMandatory}
+            monthlyMandatoryExpenses={currentMonthSummary.mandatoryTotal}
+            freeSurplusThisMonth={currentMonthSummary.availableAfterMandatory}
             initialSubTab={investSubTab}
             hideValues={hideValues}
             onAddInvestment={handleAddInvestment}

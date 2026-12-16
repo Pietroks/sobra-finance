@@ -168,7 +168,10 @@ export function InvestmentsView({
   async function handleSaveCurrentValue(inv: InvestmentItem) {
     if (savingInv) return;
     setEditInvError(null);
-    const val = parseBRLInput(editCurrentValStr);
+    const val =
+      editInvMode === 'balance' && editCurrentValStr.trim() === ''
+        ? 0
+        : parseBRLInput(editCurrentValStr);
     if (!Number.isFinite(val) || (editInvMode === 'deposit' ? val <= 0 : val < 0)) {
       setEditInvError(
         editInvMode === 'deposit'
@@ -192,6 +195,30 @@ export function InvestmentsView({
     } else {
       setEditInvError('Não foi possível salvar. Tente novamente.');
     }
+  }
+
+  function handlePrefillFromSimulator(opt: (typeof RESEARCHED_INVESTMENTS)[number]) {
+    setName(opt.name);
+    setInstitution(opt.institution);
+    setAmountStr(simAmount > 0 ? numberToCurrencyMask(simAmount) : '');
+    setRateLabel(opt.cdiPercent ? `${opt.cdiPercent}% CDI` : 'Poupança');
+    setLiquidity(opt.liquidity);
+    setIsTaxFree(opt.isTaxFree);
+    setType(
+      opt.id.startsWith('cdb')
+        ? 'cdb_liquidez'
+        : opt.id === 'tesouro_selic'
+          ? 'tesouro_selic'
+          : opt.id.startsWith('lci')
+            ? 'lci_lca'
+            : opt.id.startsWith('etf')
+              ? 'etf_rf'
+              : opt.id === 'poupanca'
+                ? 'poupanca'
+                : 'outro'
+    );
+    setShowAddForm(true);
+    setSubTab('portfolio');
   }
 
   return (
@@ -513,18 +540,31 @@ export function InvestmentsView({
                   </div>
                 </div>
 
-                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-secondary">
-                  <span>
-                    Líquido a.a.:{' '}
-                    <strong className="font-mono-num text-ink">
-                      {formatPercent(row.effectiveAnnualNetRate)}
-                    </strong>
-                  </span>
-                  {row.irPaid > 0 && <span>IR: −{formatBRL(row.irPaid, hideValues)}</span>}
-                  {row.iofPaid > 0 && (
-                    <span className="text-amber-bill">IOF: −{formatBRL(row.iofPaid, hideValues)}</span>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
+                  <div className="flex flex-wrap gap-x-3 gap-y-1">
+                    <span>
+                      Líquido a.a.:{' '}
+                      <strong className="font-mono-num text-ink">
+                        {formatPercent(row.effectiveAnnualNetRate)}
+                      </strong>
+                    </span>
+                    {row.irPaid > 0 && <span>IR: −{formatBRL(row.irPaid, hideValues)}</span>}
+                    {row.iofPaid > 0 && (
+                      <span className="text-amber-bill">
+                        IOF: −{formatBRL(row.iofPaid, hideValues)}
+                      </span>
+                    )}
+                    {row.option.isTaxFree && <span className="text-mint">Isento IR/IOF</span>}
+                  </div>
+                  {!row.isLockedForHorizon && row.option.category !== 'referencia' && (
+                    <button
+                      type="button"
+                      onClick={() => handlePrefillFromSimulator(row.option)}
+                      className="h-11 shrink-0 rounded-full border border-mint/35 bg-mint/10 px-3.5 text-xs font-bold text-mint hover:bg-mint/20"
+                    >
+                      + Carteira
+                    </button>
                   )}
-                  {row.option.isTaxFree && <span className="text-mint">Isento IR/IOF</span>}
                 </div>
               </div>
             ))}

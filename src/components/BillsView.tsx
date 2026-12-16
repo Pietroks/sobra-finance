@@ -61,6 +61,7 @@ export function BillsView({
   const [editTitle, setEditTitle] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [editDay, setEditDay] = useState(10);
+  const [editCategory, setEditCategory] = useState<ExpenseCategory>('contas');
   const [editError, setEditError] = useState<string | null>(null);
 
   const activeBills = bills.filter((b) => b.active);
@@ -119,6 +120,7 @@ export function BillsView({
     setEditTitle(bill.title);
     setEditAmount(numberToCurrencyMask(bill.amount));
     setEditDay(bill.dayOfMonth);
+    setEditCategory(bill.category);
   }
 
   async function saveEdit(id: string) {
@@ -134,6 +136,7 @@ export function BillsView({
       title: editTitle.trim(),
       amount,
       dayOfMonth: Math.min(31, Math.max(1, editDay)),
+      category: editCategory,
     });
     setSaving(false);
     if (ok) {
@@ -335,6 +338,26 @@ export function BillsView({
                       />
                     </div>
                   </div>
+                  <div>
+                    <label
+                      htmlFor={`edit-bill-cat-${bill.id}`}
+                      className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                    >
+                      Categoria
+                    </label>
+                    <select
+                      id={`edit-bill-cat-${bill.id}`}
+                      value={editCategory}
+                      onChange={(e) => setEditCategory(e.target.value as ExpenseCategory)}
+                      className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
+                    >
+                      {(Object.keys(CATEGORY_META) as ExpenseCategory[]).map((c) => (
+                        <option key={c} value={c}>
+                          {CATEGORY_META[c].label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
@@ -358,15 +381,25 @@ export function BillsView({
               );
             }
 
+            const isIncomeBill = bill.kind === 'income';
             return (
               <div key={bill.id} className={`space-y-2.5 p-4 transition ${bill.active ? '' : 'opacity-45'}`}>
                 {/* Linha 1: Título + Valor (nunca espreme) */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-bill" />
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        isIncomeBill ? 'bg-mint' : 'bg-amber-bill'
+                      }`}
+                    />
                     <p className="truncate text-[15px] font-semibold text-ink">{bill.title}</p>
                   </div>
-                  <span className="font-mono-num shrink-0 whitespace-nowrap text-[15px] font-bold text-ink">
+                  <span
+                    className={`font-mono-num shrink-0 whitespace-nowrap text-[15px] font-bold ${
+                      isIncomeBill ? 'text-mint' : 'text-ink'
+                    }`}
+                  >
+                    {isIncomeBill ? '+' : ''}
                     {formatBRL(bill.amount, hideValues)}
                   </span>
                 </div>
@@ -374,8 +407,8 @@ export function BillsView({
                 {/* Linha 2: Metadados + Ações limpas */}
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-xs text-ink-secondary">
-                    {cat.label} • Dia {String(bill.dayOfMonth).padStart(2, '0')}{' '}
-                    {inMonth ? '• Paga/Lançada' : ''}
+                    {isIncomeBill ? 'Entrada fixa' : cat.label} • Dia{' '}
+                    {String(bill.dayOfMonth).padStart(2, '0')} {inMonth ? '• No mês' : ''}
                   </p>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
