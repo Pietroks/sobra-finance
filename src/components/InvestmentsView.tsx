@@ -110,18 +110,17 @@ export function InvestmentsView({
 
   return (
     <div className="space-y-5 pb-28">
-      {/* Header Obsidiana */}
       <section className="pt-1">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#8A94A6]">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">
               Patrimônio investido
             </span>
-            <p className="font-mono-num mt-1.5 text-3xl font-bold text-[#F8FAFC]">
+            <h1 className="font-mono-num mt-1.5 text-3xl font-bold text-ink">
               {formatBRL(totalCurrent)}
-            </p>
+            </h1>
             {totalGain !== 0 && (
-              <p className="font-mono-num mt-1 text-xs font-semibold text-[#2CE5A7]">
+              <p className="font-mono-num mt-1 text-xs font-semibold text-mint">
                 {totalGain >= 0 ? '+' : ''}
                 {formatBRL(totalGain)} acumulado
               </p>
@@ -130,38 +129,44 @@ export function InvestmentsView({
           <button
             type="button"
             onClick={onRefreshRates}
-            className="flex h-9 items-center gap-1.5 rounded-full border border-[#1F2430] bg-[#0D0F14] px-3 text-[11px] font-semibold text-[#8A94A6] hover:text-[#F8FAFC]"
+            className="flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-[#2CE5A7]" />
+            <RefreshCw className="h-3.5 w-3.5 text-mint" />
             BCB {rates.source === 'bcb_live' ? 'Ao vivo' : 'Ref.'}
           </button>
         </div>
 
-        {/* Faixa de indicadores BCB */}
-        <div className="mt-4 grid grid-cols-3 divide-x divide-[#1F2430] rounded-2xl border border-[#1F2430] bg-[#0D0F14] py-2.5 text-center">
+        <div className="mt-4 grid grid-cols-3 divide-x divide-hairline rounded-2xl border border-hairline bg-surface py-2.5 text-center">
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-wider text-[#8A94A6]">Selic</p>
-            <p className="font-mono-num mt-0.5 text-xs font-bold text-[#F8FAFC]">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              Selic
+            </p>
+            <p className="font-mono-num mt-0.5 text-xs font-bold text-ink">
               {formatPercent(rates.selic)}
             </p>
           </div>
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-wider text-[#8A94A6]">CDI</p>
-            <p className="font-mono-num mt-0.5 text-xs font-bold text-[#2CE5A7]">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">CDI</p>
+            <p className="font-mono-num mt-0.5 text-xs font-bold text-mint">
               {formatPercent(rates.cdi)}
             </p>
           </div>
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-wider text-[#8A94A6]">IPCA 12m</p>
-            <p className="font-mono-num mt-0.5 text-xs font-bold text-[#F5B942]">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              IPCA 12m
+            </p>
+            <p className="font-mono-num mt-0.5 text-xs font-bold text-amber-bill">
               {formatPercent(rates.ipca12m)}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Sub-abas limpas */}
-      <div className="grid grid-cols-3 gap-1 rounded-full border border-[#1F2430] bg-[#0D0F14] p-1">
+      <div
+        role="tablist"
+        aria-label="Seções de investimentos"
+        className="grid grid-cols-3 gap-1 rounded-full border border-hairline bg-surface p-1"
+      >
         {(
           [
             ['suggestions', 'Plano'],
@@ -172,11 +177,11 @@ export function InvestmentsView({
           <button
             key={key}
             type="button"
+            role="tab"
+            aria-selected={subTab === key}
             onClick={() => setSubTab(key)}
-            className={`h-9 rounded-full text-xs font-bold transition ${
-              subTab === key
-                ? 'bg-[#F8FAFC] text-[#060709]'
-                : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+            className={`h-11 rounded-full text-xs font-bold transition ${
+              subTab === key ? 'bg-ink text-obsidian' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             {label}
@@ -184,19 +189,16 @@ export function InvestmentsView({
         ))}
       </div>
 
-      {/* ABA 1: PLANO + PESQUISA */}
       {subTab === 'suggestions' && (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4">
-            <h2 className="text-sm font-bold text-[#F8FAFC]">Plano sem prender seu dinheiro</h2>
-            <p className="mt-1 text-xs text-[#8A94A6]">
+          <div className="rounded-2xl border border-hairline bg-surface p-4">
+            <h2 className="text-sm font-bold text-ink">Plano sem prender seu dinheiro</h2>
+            <p className="mt-1 text-xs text-ink-secondary">
               Meta de reserva líquida (6× obrigatórias):{' '}
-              <strong className="font-mono-num text-[#F8FAFC]">
-                {formatBRL(plan.emergencyTarget)}
-              </strong>
+              <strong className="font-mono-num text-ink">{formatBRL(plan.emergencyTarget)}</strong>
             </p>
 
-            <div className="mt-4 divide-y divide-[#1F2430]">
+            <div className="mt-4 divide-y divide-hairline">
               {plan.recommendations.map((rec) => {
                 const pct =
                   rec.targetAmount > 0
@@ -206,19 +208,19 @@ export function InvestmentsView({
                   <div key={rec.step} className="py-3.5 first:pt-0 last:pb-0">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#8A94A6]">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
                           Passo {rec.step}
                         </span>
-                        <h3 className="text-sm font-bold text-[#F8FAFC]">{rec.title}</h3>
-                        <p className="text-xs font-semibold text-[#2CE5A7]">{rec.subtitle}</p>
+                        <h3 className="text-sm font-bold text-ink">{rec.title}</h3>
+                        <p className="text-xs font-semibold text-mint">{rec.subtitle}</p>
                       </div>
                       <span
                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                           rec.status === 'concluido'
-                            ? 'bg-[#2CE5A7]/15 text-[#2CE5A7]'
+                            ? 'bg-mint/15 text-mint'
                             : rec.status === 'prioridade'
-                              ? 'bg-[#F5B942]/15 text-[#F5B942]'
-                              : 'bg-[#14171F] text-[#8A94A6]'
+                              ? 'bg-amber-bill/15 text-amber-bill'
+                              : 'bg-surface-elevated text-ink-secondary'
                         }`}
                       >
                         {rec.status === 'concluido'
@@ -228,17 +230,19 @@ export function InvestmentsView({
                             : 'Depois'}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#8A94A6]">{rec.rationale}</p>
+                    <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+                      {rec.rationale}
+                    </p>
                     <div className="mt-2.5">
                       <div className="mb-1 flex justify-between text-[11px]">
-                        <span className="font-mono-num text-[#8A94A6]">
+                        <span className="font-mono-num text-ink-secondary">
                           {formatBRL(rec.currentProgress)} / {formatBRL(rec.targetAmount)}
                         </span>
-                        <span className="font-mono-num font-bold text-[#F8FAFC]">{pct}%</span>
+                        <span className="font-mono-num font-bold text-ink">{pct}%</span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#14171F]">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
                         <div
-                          className="h-full rounded-full bg-[#2CE5A7]"
+                          className="h-full rounded-full bg-mint"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -250,45 +254,45 @@ export function InvestmentsView({
           </div>
 
           <div className="space-y-2.5">
-            <h3 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-[#8A94A6]">
+            <h3 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">
               Opções líquidas pesquisadas
             </h3>
-            <div className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
+            <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
               {RESEARCHED_INVESTMENTS.filter((o) => o.category !== 'referencia').map((opt) => {
                 const liq = LIQUIDITY_LABELS[opt.liquidity];
                 return (
                   <div key={opt.id} className="p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="text-sm font-bold text-[#F8FAFC]">{opt.name}</p>
-                        <p className="text-xs text-[#8A94A6]">{opt.institution}</p>
+                        <p className="text-sm font-bold text-ink">{opt.name}</p>
+                        <p className="text-xs text-ink-secondary">{opt.institution}</p>
                       </div>
-                      <span className="shrink-0 rounded-full border border-[#1F2430] bg-[#14171F] px-2.5 py-0.5 text-[10px] font-bold text-[#F8FAFC]">
+                      <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2.5 py-0.5 text-[10px] font-bold text-ink">
                         {liq.short}
                       </span>
                     </div>
 
-                    <p className="mt-2 text-xs font-semibold text-[#2CE5A7]">{opt.highlight}</p>
+                    <p className="mt-2 text-xs font-semibold text-mint">{opt.highlight}</p>
 
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {opt.fgcCovered && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-[#1F2430] bg-[#14171F] px-2 py-0.5 text-[10px] font-semibold text-[#8A94A6]">
-                          <ShieldCheck className="h-3 w-3 text-[#2CE5A7]" />
+                        <span className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-semibold text-ink-secondary">
+                          <ShieldCheck className="h-3 w-3 text-mint" />
                           FGC até R$ 250k
                         </span>
                       )}
                       {opt.isTaxFree && (
-                        <span className="rounded-md bg-[#2CE5A7]/15 px-2 py-0.5 text-[10px] font-bold text-[#2CE5A7]">
+                        <span className="rounded-md bg-mint/15 px-2 py-0.5 text-[10px] font-bold text-mint">
                           0% IR
                         </span>
                       )}
                       {opt.lockupDays > 0 ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-[#F5B942]/15 px-2 py-0.5 text-[10px] font-bold text-[#F5B942]">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-bill/15 px-2 py-0.5 text-[10px] font-bold text-amber-bill">
                           <Lock className="h-3 w-3" />
                           Carência {opt.lockupDays}d
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-[#2CE5A7]/10 px-2 py-0.5 text-[10px] font-bold text-[#2CE5A7]">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-mint/10 px-2 py-0.5 text-[10px] font-bold text-mint">
                           <CheckCircle2 className="h-3 w-3" />
                           Sem carência
                         </span>
@@ -300,34 +304,38 @@ export function InvestmentsView({
             </div>
           </div>
 
-          <p className="px-2 text-center text-[11px] text-[#5B6475]">
-            Conteúdo educacional para apoio à decisão. Confirme as taxas vigentes no app do banco antes de aplicar.
+          <p className="px-2 text-center text-[11px] text-ink-muted">
+            Conteúdo educacional para apoio à decisão. Confirme as taxas vigentes no app do banco
+            antes de aplicar.
           </p>
         </div>
       )}
 
-      {/* ABA 2: SIMULADOR LÍQUIDO */}
       {subTab === 'simulator' && (
         <div className="space-y-4">
-          <div className="space-y-3 rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4">
+          <div className="space-y-3 rounded-2xl border border-hairline bg-surface p-4">
             <div>
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A94A6]">
+              <label
+                htmlFor="sim-amount"
+                className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-secondary"
+              >
                 Valor para simular (R$)
               </label>
               <input
+                id="sim-amount"
                 type="text"
                 inputMode="decimal"
                 value={simAmountStr}
                 onChange={(e) => setSimAmountStr(e.target.value)}
-                className="font-mono-num h-12 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-4 text-xl font-bold text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
+                className="font-mono-num h-12 w-full rounded-xl border border-hairline bg-obsidian px-4 text-xl font-bold text-ink focus:border-mint focus:outline-none"
               />
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <div className="mt-2.5 flex flex-wrap gap-2">
                 {[500, 1000, 3000, 5000].map((v) => (
                   <button
                     key={v}
                     type="button"
                     onClick={() => setSimAmountStr(String(v))}
-                    className="h-8 rounded-full border border-[#1F2430] bg-[#14171F] px-3 text-[11px] font-semibold text-[#8A94A6] hover:text-[#F8FAFC]"
+                    className="h-11 rounded-full border border-hairline bg-surface-elevated px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
                   >
                     {formatBRL(v)}
                   </button>
@@ -336,7 +344,7 @@ export function InvestmentsView({
                   <button
                     type="button"
                     onClick={() => setSimAmountStr(String(Math.round(freeSurplusThisMonth)))}
-                    className="h-8 rounded-full bg-[#2CE5A7]/15 px-3 text-[11px] font-bold text-[#2CE5A7]"
+                    className="h-11 rounded-full bg-mint/15 px-3.5 text-xs font-bold text-mint"
                   >
                     Sobra ({formatBRL(Math.round(freeSurplusThisMonth))})
                   </button>
@@ -345,19 +353,20 @@ export function InvestmentsView({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium text-[#8A94A6]">
+              <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
                 Prazo pretendido
-              </label>
-              <div className="grid grid-cols-3 gap-1.5">
+              </span>
+              <div className="grid grid-cols-3 gap-2">
                 {HORIZON_OPTIONS.map((h) => (
                   <button
                     key={h.days}
                     type="button"
+                    aria-pressed={simDays === h.days}
                     onClick={() => setSimDays(h.days)}
-                    className={`h-9 rounded-full text-xs font-bold transition ${
+                    className={`h-11 rounded-full text-xs font-bold transition ${
                       simDays === h.days
-                        ? 'bg-[#2CE5A7] text-[#060709]'
-                        : 'border border-[#1F2430] bg-[#060709] text-[#8A94A6]'
+                        ? 'bg-mint text-obsidian'
+                        : 'border border-hairline bg-obsidian text-ink-secondary'
                     }`}
                   >
                     {h.label}
@@ -367,7 +376,7 @@ export function InvestmentsView({
             </div>
           </div>
 
-          <div className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
+          <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
             {simulationRows.map((row, idx) => (
               <div
                 key={row.option.id}
@@ -377,42 +386,44 @@ export function InvestmentsView({
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {idx === 0 && !row.isLockedForHorizon && (
-                        <span className="rounded-full bg-[#2CE5A7] px-2 py-0.5 text-[10px] font-extrabold text-[#060709]">
+                        <span className="rounded-full bg-mint px-2 py-0.5 text-[10px] font-extrabold text-obsidian">
                           MELHOR LÍQUIDO
                         </span>
                       )}
                       {row.isLockedForHorizon && (
-                        <span className="rounded-full bg-[#F5B942]/15 px-2 py-0.5 text-[10px] font-bold text-[#F5B942]">
+                        <span className="rounded-full bg-amber-bill/15 px-2 py-0.5 text-[10px] font-bold text-amber-bill">
                           CARÊNCIA {row.option.lockupDays}d
                         </span>
                       )}
-                      <p className="text-sm font-bold text-[#F8FAFC]">{row.option.name}</p>
+                      <p className="text-sm font-bold text-ink">{row.option.name}</p>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-[#8A94A6]">{row.option.institution}</p>
+                    <p className="mt-0.5 text-[11px] text-ink-secondary">
+                      {row.option.institution}
+                    </p>
                   </div>
 
                   <div className="text-right">
-                    <p className="font-mono-num text-sm font-bold text-[#2CE5A7]">
+                    <p className="font-mono-num text-sm font-bold text-mint">
                       +{formatBRL(row.netProfit)}
                     </p>
-                    <p className="font-mono-num text-[11px] text-[#8A94A6]">
+                    <p className="font-mono-num text-[11px] text-ink-secondary">
                       {formatBRL(row.netAmount)}
                     </p>
                   </div>
                 </div>
 
-                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#8A94A6]">
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-secondary">
                   <span>
                     Líquido a.a.:{' '}
-                    <strong className="font-mono-num text-[#F8FAFC]">
+                    <strong className="font-mono-num text-ink">
                       {formatPercent(row.effectiveAnnualNetRate)}
                     </strong>
                   </span>
                   {row.irPaid > 0 && <span>IR: −{formatBRL(row.irPaid)}</span>}
                   {row.iofPaid > 0 && (
-                    <span className="text-[#F5B942]">IOF: −{formatBRL(row.iofPaid)}</span>
+                    <span className="text-amber-bill">IOF: −{formatBRL(row.iofPaid)}</span>
                   )}
-                  {row.option.isTaxFree && <span className="text-[#2CE5A7]">Isento IR/IOF</span>}
+                  {row.option.isTaxFree && <span className="text-mint">Isento IR/IOF</span>}
                 </div>
               </div>
             ))}
@@ -420,17 +431,16 @@ export function InvestmentsView({
         </div>
       )}
 
-      {/* ABA 3: CARTEIRA */}
       {subTab === 'portfolio' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#8A94A6]">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">
               Meus investimentos
             </h3>
             <button
               type="button"
               onClick={() => setShowAddForm((v) => !v)}
-              className="flex h-9 items-center gap-1 rounded-full bg-[#2CE5A7] px-3.5 text-xs font-bold text-[#060709]"
+              className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
               Registrar
@@ -440,47 +450,52 @@ export function InvestmentsView({
           {showAddForm && (
             <form
               onSubmit={handleSaveInvestment}
-              className="space-y-3 rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4"
+              className="space-y-3 rounded-2xl border border-hairline bg-surface p-4"
             >
               <input
                 type="text"
+                aria-label="Nome do investimento"
                 placeholder="Nome (Ex: CDB Liquidez Diária C6)"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                className="h-11 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
+                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
               />
               <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="text"
+                  aria-label="Banco ou corretora"
                   placeholder="Banco / Corretora"
                   value={institution}
                   onChange={(e) => setInstitution(e.target.value)}
-                  className="h-11 rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
+                  className="h-11 rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
                 />
                 <input
                   type="text"
                   inputMode="decimal"
+                  aria-label="Valor atual investido (R$)"
                   placeholder="Valor atual (R$)"
                   value={amountStr}
                   onChange={(e) => setAmountStr(e.target.value)}
                   required
-                  className="font-mono-num h-11 rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
+                  className="font-mono-num h-11 rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <input
                   type="text"
+                  aria-label="Taxa de rendimento"
                   placeholder="Taxa (Ex: 102% CDI)"
                   value={rateLabel}
                   onChange={(e) => setRateLabel(e.target.value)}
-                  className="h-11 rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
+                  className="h-11 rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
                 />
                 <select
+                  aria-label="Liquidez do investimento"
                   value={liquidity}
                   onChange={(e) => setLiquidity(e.target.value as LiquidityTier)}
-                  className="h-11 rounded-xl border border-[#1F2430] bg-[#060709] px-3 text-xs text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
+                  className="h-11 rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
                 >
                   <option value="imediata_d0">Liquidez Imediata (D+0)</option>
                   <option value="d1">Resgate D+1</option>
@@ -490,15 +505,16 @@ export function InvestmentsView({
                 </select>
               </div>
 
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <select
+                  aria-label="Tipo de investimento"
                   value={type}
                   onChange={(e) => {
                     const next = e.target.value as InvestmentType;
                     setType(next);
                     setIsTaxFree(next === 'lci_lca' || next === 'poupanca');
                   }}
-                  className="h-10 rounded-xl border border-[#1F2430] bg-[#060709] px-3 text-xs text-[#F8FAFC]"
+                  className="h-11 rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink"
                 >
                   <option value="cdb_liquidez">CDB Liquidez Diária</option>
                   <option value="tesouro_selic">Tesouro Selic</option>
@@ -509,12 +525,16 @@ export function InvestmentsView({
                   <option value="outro">Outro</option>
                 </select>
 
-                <label className="flex items-center gap-2 text-xs text-[#8A94A6]">
+                <label
+                  htmlFor="inv-taxfree"
+                  className="flex min-h-[44px] items-center gap-2 text-xs text-ink-secondary"
+                >
                   <input
+                    id="inv-taxfree"
                     type="checkbox"
                     checked={isTaxFree}
                     onChange={(e) => setIsTaxFree(e.target.checked)}
-                    className="h-4 w-4 accent-[#2CE5A7]"
+                    className="h-4 w-4 accent-mint"
                   />
                   Isento de IR
                 </label>
@@ -522,7 +542,7 @@ export function InvestmentsView({
 
               <button
                 type="submit"
-                className="h-11 w-full rounded-full bg-[#2CE5A7] text-xs font-bold text-[#060709]"
+                className="h-11 w-full rounded-full bg-mint text-xs font-bold text-obsidian"
               >
                 Adicionar à carteira
               </button>
@@ -530,42 +550,40 @@ export function InvestmentsView({
           )}
 
           {investments.length === 0 ? (
-            <div className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-8 text-center">
-              <TrendingUp className="mx-auto h-7 w-7 text-[#5B6475]" />
-              <p className="mt-2 text-sm font-semibold text-[#F8FAFC]">
-                Nenhum investimento cadastrado
-              </p>
-              <p className="mt-1 text-xs text-[#8A94A6]">
+            <div className="rounded-2xl border border-hairline bg-surface p-8 text-center">
+              <TrendingUp className="mx-auto h-7 w-7 text-ink-muted" />
+              <p className="mt-2 text-sm font-semibold text-ink">Nenhum investimento cadastrado</p>
+              <p className="mt-1 text-xs text-ink-secondary">
                 Cadastre seu CDB do C6, Tesouro Selic ou caixinhas aqui.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
+            <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
               {investments.map((inv) => {
                 const liq = LIQUIDITY_LABELS[inv.liquidity];
                 return (
                   <div key={inv.id} className="flex items-center justify-between p-4">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-bold text-[#F8FAFC]">{inv.name}</p>
-                        <span className="shrink-0 rounded-full border border-[#1F2430] bg-[#14171F] px-2 py-0.5 text-[10px] font-bold text-[#8A94A6]">
+                        <p className="truncate text-sm font-bold text-ink">{inv.name}</p>
+                        <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
                           {liq.short}
                         </span>
                       </div>
-                      <p className="mt-0.5 text-xs text-[#8A94A6]">
+                      <p className="mt-0.5 text-xs text-ink-secondary">
                         {inv.institution} • {inv.rateLabel} {inv.isTaxFree ? '• Isento IR' : ''}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono-num text-sm font-bold text-[#2CE5A7]">
+                    <div className="flex items-center gap-1">
+                      <span className="font-mono-num text-sm font-bold text-mint">
                         {formatBRL(inv.currentValue)}
                       </span>
                       <button
                         type="button"
                         onClick={() => onDeleteInvestment(inv.id)}
-                        className="flex h-9 w-9 items-center justify-center rounded-full text-[#5B6475] hover:bg-[#14171F] hover:text-[#F26D6D]"
-                        aria-label="Excluir investimento"
+                        className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-coral"
+                        aria-label={`Excluir ${inv.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

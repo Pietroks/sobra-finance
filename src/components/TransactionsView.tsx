@@ -43,7 +43,9 @@ export function TransactionsView({
       const text = String(reader.result || '');
       const parsed = parseC6Csv(text);
       if (parsed.length === 0) {
-        setImportMsg('Não encontrei linhas válidas no CSV. Verifique colunas de data, descrição e valor.');
+        setImportMsg(
+          'Não encontrei linhas válidas no CSV. Verifique colunas de data, descrição e valor.'
+        );
       } else {
         onImportTransactions(parsed);
         setImportMsg(`${parsed.length} lançamentos importados do CSV!`);
@@ -56,8 +58,8 @@ export function TransactionsView({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium text-[#8A94A6]">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-ink-secondary">
           {transactions.length} registro{transactions.length === 1 ? '' : 's'} neste mês
         </p>
 
@@ -66,21 +68,22 @@ export function TransactionsView({
             ref={fileRef}
             type="file"
             accept=".csv,text/csv"
+            aria-label="Importar arquivo CSV do C6 Bank"
             onChange={handleCsvUpload}
             className="hidden"
           />
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex h-9 items-center gap-1.5 rounded-full border border-[#1F2430] bg-[#0D0F14] px-3 text-xs font-semibold text-[#F8FAFC] hover:bg-[#14171F]"
+            className="flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-surface-elevated"
           >
-            <Upload className="h-3.5 w-3.5 text-[#8A94A6]" />
+            <Upload className="h-3.5 w-3.5 text-ink-secondary" />
             CSV C6
           </button>
           <button
             type="button"
             onClick={onOpenQuickAdd}
-            className="flex h-9 items-center gap-1 rounded-full bg-[#2CE5A7] px-3.5 text-xs font-bold text-[#060709]"
+            className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             Novo
@@ -89,12 +92,11 @@ export function TransactionsView({
       </div>
 
       {importMsg && (
-        <div className="rounded-2xl border border-[#2CE5A7]/30 bg-[#2CE5A7]/10 px-3.5 py-2.5 text-xs font-medium text-[#2CE5A7]">
+        <div className="rounded-2xl border border-mint/30 bg-mint/10 px-3.5 py-2.5 text-xs font-medium text-mint">
           {importMsg}
         </div>
       )}
 
-      {/* Filtros */}
       <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
         {(
           [
@@ -108,11 +110,12 @@ export function TransactionsView({
           <button
             key={key}
             type="button"
+            aria-pressed={filter === key}
             onClick={() => setFilter(key)}
-            className={`h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold transition ${
+            className={`h-11 shrink-0 rounded-full px-4 text-xs font-semibold transition ${
               filter === key
-                ? 'bg-[#F8FAFC] text-[#060709]'
-                : 'border border-[#1F2430] bg-[#0D0F14] text-[#8A94A6] hover:text-[#F8FAFC]'
+                ? 'bg-ink text-obsidian'
+                : 'border border-hairline bg-surface text-ink-secondary hover:text-ink'
             }`}
           >
             {label}
@@ -120,32 +123,29 @@ export function TransactionsView({
         ))}
       </div>
 
-      {/* Lista agrupada */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-8 text-center">
-          <p className="text-sm font-semibold text-[#F8FAFC]">Nenhum lançamento encontrado</p>
-          <p className="mt-1 text-xs text-[#8A94A6]">
+        <div className="rounded-2xl border border-hairline bg-surface p-8 text-center">
+          <p className="text-sm font-semibold text-ink">Nenhum lançamento encontrado</p>
+          <p className="mt-1 text-xs text-ink-secondary">
             Toque no botão + na barra inferior para registrar um gasto ou entrada.
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
+        <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
           {filtered.map((tx) => {
             const cat = CATEGORY_META[tx.category];
             return (
-              <div key={tx.id} className="flex items-center justify-between gap-2 px-3 py-3">
+              <div key={tx.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => onTogglePaid(tx.id)}
-                    className="flex h-11 w-11 -ml-1 shrink-0 items-center justify-center rounded-full transition hover:bg-[#14171F]"
-                    aria-label={tx.isPaid ? 'Marcar como pendente' : 'Marcar como pago'}
+                    className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated"
+                    aria-label={tx.isPaid ? `Marcar ${tx.title} como pendente` : `Marcar ${tx.title} como pago`}
                   >
                     <span
                       className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${
-                        tx.isPaid
-                          ? 'border-[#2CE5A7] bg-[#2CE5A7] text-[#060709]'
-                          : 'border-[#333B4D]'
+                        tx.isPaid ? 'border-mint bg-mint text-obsidian' : 'border-hairline-strong'
                       }`}
                     >
                       {tx.isPaid && <Check className="h-3.5 w-3.5 stroke-[3]" />}
@@ -153,12 +153,15 @@ export function TransactionsView({
                   </button>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-semibold text-[#F8FAFC]">{tx.title}</p>
+                      <p className="truncate text-sm font-semibold text-ink">{tx.title}</p>
                       {tx.isMandatory && (
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F5B942]" title="Obrigatória" />
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-bill"
+                          title="Obrigatória"
+                        />
                       )}
                     </div>
-                    <p className="mt-0.5 text-[11px] text-[#8A94A6]">
+                    <p className="mt-0.5 text-[11px] text-ink-secondary">
                       {cat.label} • {formatShortDate(tx.date)} • {tx.isPaid ? 'Pago' : 'Pendente'}
                     </p>
                   </div>
@@ -167,7 +170,7 @@ export function TransactionsView({
                 <div className="flex shrink-0 items-center gap-1">
                   <span
                     className={`font-mono-num text-sm font-semibold ${
-                      tx.kind === 'income' ? 'text-[#2CE5A7]' : 'text-[#F8FAFC]'
+                      tx.kind === 'income' ? 'text-mint' : 'text-ink'
                     }`}
                   >
                     {tx.kind === 'income' ? '+' : '-'}
@@ -176,8 +179,8 @@ export function TransactionsView({
                   <button
                     type="button"
                     onClick={() => onDelete(tx.id)}
-                    className="flex h-9 w-9 items-center justify-center rounded-full text-[#5B6475] transition hover:bg-[#14171F] hover:text-[#F26D6D]"
-                    aria-label="Excluir lançamento"
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-surface-elevated hover:text-coral"
+                    aria-label={`Excluir ${tx.title}`}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

@@ -34,8 +34,6 @@ export const viewport: Viewport = {
   themeColor: '#060709',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
 };
 
@@ -46,7 +44,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" className={`dark ${plusJakarta.variable} ${jetbrainsMono.variable}`}>
-      <body className="font-sans bg-[#060709] text-[#F8FAFC] antialiased selection:bg-[#2CE5A7]/25">
+      <body className="font-sans bg-obsidian text-ink antialiased selection:bg-mint/25">
         {children}
       </body>
     </html>

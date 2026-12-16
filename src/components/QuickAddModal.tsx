@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Repeat, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import {
   ExpenseCategory,
@@ -55,6 +55,28 @@ export function QuickAddModal({
     const today = getTodayISO();
     return today.startsWith(monthKey) ? today : `${monthKey}-10`;
   });
+
+  // Sincroniza tipo e data sempre que o modal abrir ou o mês mudar
+  useEffect(() => {
+    if (!open) return;
+    setKind(defaultKind);
+    setCategory(defaultKind === 'income' ? 'salario' : 'alimentacao');
+    setIsMandatory(false);
+    setFrequency('daily');
+    setIsPaid(true);
+    const today = getTodayISO();
+    setDate(today.startsWith(monthKey) ? today : `${monthKey}-10`);
+  }, [open, defaultKind, monthKey]);
+
+  // Fechar com tecla Escape
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -143,31 +165,35 @@ export function QuickAddModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-add-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-md rounded-t-3xl border border-[#1F2430] bg-[#0D0F14] p-5 pb-7 shadow-2xl sm:rounded-3xl safe-bottom">
+      <div className="w-full max-w-md rounded-t-3xl border border-hairline bg-surface p-5 pb-7 shadow-2xl sm:rounded-3xl safe-bottom">
         <div className="mb-4 flex items-center justify-between">
-          <h2 id="quick-add-title" className="text-base font-bold text-[#F8FAFC]">
+          <h2 id="quick-add-title" className="text-base font-bold text-ink">
             Novo lançamento
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#1F2430] bg-[#14171F] text-[#8A94A6] hover:text-[#F8FAFC]"
-            aria-label="Fechar"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary hover:text-ink"
+            aria-label="Fechar modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-1.5 rounded-full border border-[#1F2430] bg-[#060709] p-1">
+          <div className="grid grid-cols-2 gap-1.5 rounded-full border border-hairline bg-obsidian p-1">
             <button
               type="button"
               onClick={() => handleKindSwitch('expense')}
-              className={`h-10 rounded-full text-xs font-bold transition ${
+              aria-pressed={kind === 'expense'}
+              className={`h-11 rounded-full text-xs font-bold transition ${
                 kind === 'expense'
-                  ? 'bg-[#14171F] text-[#F8FAFC] ring-1 ring-[#1F2430]'
-                  : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+                  ? 'bg-surface-elevated text-ink ring-1 ring-hairline'
+                  : 'text-ink-secondary hover:text-ink'
               }`}
             >
               Saída / Gasto
@@ -175,10 +201,11 @@ export function QuickAddModal({
             <button
               type="button"
               onClick={() => handleKindSwitch('income')}
-              className={`h-10 rounded-full text-xs font-bold transition ${
+              aria-pressed={kind === 'income'}
+              className={`h-11 rounded-full text-xs font-bold transition ${
                 kind === 'income'
-                  ? 'bg-[#2CE5A7] text-[#060709]'
-                  : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+                  ? 'bg-mint text-obsidian'
+                  : 'text-ink-secondary hover:text-ink'
               }`}
             >
               Entrada
@@ -186,10 +213,14 @@ export function QuickAddModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A94A6]">
+            <label
+              htmlFor="qa-amount"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-secondary"
+            >
               {frequency === 'installment' ? 'Valor total da compra (R$)' : 'Valor (R$)'}
             </label>
             <input
+              id="qa-amount"
               type="text"
               inputMode="decimal"
               placeholder="0,00"
@@ -197,35 +228,41 @@ export function QuickAddModal({
               onChange={(e) => setAmountStr(e.target.value)}
               required
               autoFocus
-              className="font-mono-num w-full rounded-2xl border border-[#1F2430] bg-[#060709] px-4 py-3 text-2xl font-bold text-[#F8FAFC] placeholder:text-[#5B6475] focus:border-[#2CE5A7] focus:outline-none"
+              className="font-mono-num w-full rounded-2xl border border-hairline bg-obsidian px-4 py-3 text-2xl font-bold text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div className="col-span-2">
-              <label className="mb-1 block text-[11px] font-medium text-[#8A94A6]">Descrição</label>
+              <label htmlFor="qa-title" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                Descrição
+              </label>
               <input
+                id="qa-title"
                 type="text"
                 placeholder={kind === 'expense' ? 'Ex: Mercado, Uber, Luz...' : 'Ex: Salário, Pix...'}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
-                className="h-11 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] placeholder:text-[#5B6475] focus:border-[#2CE5A7] focus:outline-none"
+                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-[#8A94A6]">Data</label>
+              <label htmlFor="qa-date" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                Data
+              </label>
               <input
+                id="qa-date"
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="h-11 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-2.5 text-xs text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
+                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-2.5 text-xs text-ink focus:border-mint focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[11px] font-medium text-[#8A94A6]">Categoria</label>
+            <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">Categoria</span>
             <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
               {categories.map((cat) => {
                 const meta = CATEGORY_META[cat];
@@ -234,6 +271,7 @@ export function QuickAddModal({
                   <button
                     key={cat}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
                       setCategory(cat);
                       if (
@@ -245,10 +283,10 @@ export function QuickAddModal({
                         setIsMandatory(true);
                       }
                     }}
-                    className={`h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold transition ${
+                    className={`h-11 shrink-0 rounded-full px-4 text-xs font-semibold transition ${
                       active
-                        ? 'bg-[#2CE5A7] text-[#060709]'
-                        : 'border border-[#1F2430] bg-[#14171F] text-[#8A94A6] hover:text-[#F8FAFC]'
+                        ? 'bg-mint text-obsidian'
+                        : 'border border-hairline bg-surface-elevated text-ink-secondary hover:text-ink'
                     }`}
                   >
                     {meta.label}
@@ -260,9 +298,9 @@ export function QuickAddModal({
 
           {kind === 'expense' && (
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium text-[#8A94A6]">
+              <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
                 Frequência
-              </label>
+              </span>
               <div className="grid grid-cols-4 gap-1.5">
                 {(
                   [
@@ -275,14 +313,15 @@ export function QuickAddModal({
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={frequency === key}
                     onClick={() => {
                       setFrequency(key);
                       if (key === 'recurring' || key === 'installment') setIsMandatory(true);
                     }}
-                    className={`h-10 rounded-xl text-xs font-semibold transition ${
+                    className={`h-11 rounded-xl text-xs font-semibold transition ${
                       frequency === key
-                        ? 'bg-[#F8FAFC] text-[#060709]'
-                        : 'border border-[#1F2430] bg-[#060709] text-[#8A94A6]'
+                        ? 'bg-ink text-obsidian'
+                        : 'border border-hairline bg-obsidian text-ink-secondary'
                     }`}
                   >
                     {label}
@@ -293,15 +332,18 @@ export function QuickAddModal({
           )}
 
           {kind === 'expense' && frequency === 'installment' && (
-            <div className="flex items-center justify-between rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 py-2.5">
-              <span className="text-xs font-medium text-[#8A94A6]">Número de parcelas</span>
+            <div className="flex items-center justify-between rounded-xl border border-hairline bg-obsidian px-3.5 py-2">
+              <label htmlFor="qa-installments" className="text-xs font-medium text-ink-secondary">
+                Número de parcelas
+              </label>
               <input
+                id="qa-installments"
                 type="number"
                 min={2}
                 max={36}
                 value={installments}
                 onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
-                className="font-mono-num h-9 w-16 rounded-lg border border-[#1F2430] bg-[#14171F] text-center text-sm font-bold text-[#F8FAFC]"
+                className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-surface-elevated text-center text-sm font-bold text-ink"
               />
             </div>
           )}
@@ -310,11 +352,12 @@ export function QuickAddModal({
             {kind === 'expense' && (
               <button
                 type="button"
+                aria-pressed={isMandatory}
                 onClick={() => setIsMandatory((v) => !v)}
                 className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
                   isMandatory
-                    ? 'border-[#F5B942]/40 bg-[#F5B942]/10 text-[#F5B942]'
-                    : 'border-[#1F2430] bg-[#060709] text-[#8A94A6]'
+                    ? 'border-amber-bill/40 bg-amber-bill/10 text-amber-bill'
+                    : 'border-hairline bg-obsidian text-ink-secondary'
                 }`}
               >
                 <ShieldAlert className="h-4 w-4" />
@@ -324,13 +367,14 @@ export function QuickAddModal({
 
             <button
               type="button"
+              aria-pressed={isPaid}
               onClick={() => setIsPaid((v) => !v)}
               className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
                 kind === 'income' ? 'col-span-2' : ''
               } ${
                 isPaid
-                  ? 'border-[#2CE5A7]/40 bg-[#2CE5A7]/10 text-[#2CE5A7]'
-                  : 'border-[#1F2430] bg-[#060709] text-[#8A94A6]'
+                  ? 'border-mint/40 bg-mint/10 text-mint'
+                  : 'border-hairline bg-obsidian text-ink-secondary'
               }`}
             >
               <CheckCircle2 className="h-4 w-4" />
@@ -339,15 +383,15 @@ export function QuickAddModal({
           </div>
 
           {frequency === 'recurring' && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#1F2430] bg-[#14171F] px-3 py-2 text-[11px] text-[#8A94A6]">
-              <Repeat className="h-3.5 w-3.5 shrink-0 text-[#F5B942]" />
+            <div className="flex items-center gap-2 rounded-xl border border-hairline bg-surface-elevated px-3 py-2 text-[11px] text-ink-secondary">
+              <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-bill" />
               Entra nas suas contas fixas para descontar da sobra todo mês.
             </div>
           )}
 
           <button
             type="submit"
-            className="h-12 w-full rounded-full bg-[#2CE5A7] text-sm font-bold text-[#060709] transition hover:brightness-105 active:scale-[0.99]"
+            className="h-12 w-full rounded-full bg-mint text-sm font-bold text-obsidian transition hover:brightness-105 active:scale-[0.99]"
           >
             Salvar lançamento
           </button>

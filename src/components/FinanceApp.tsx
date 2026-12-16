@@ -1,13 +1,8 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Home,
-  ListOrdered,
-  Plus,
-  TrendingUp,
-  User,
-} from 'lucide-react';
+import { Home, ListOrdered, Plus, TrendingUp, User, X } from 'lucide-react';
 import {
   ActiveTab,
   FinanceState,
@@ -22,12 +17,25 @@ import { computeMonthlySummary, getMonthTransactions } from '../lib/financeMath'
 import { fetchMarketRates } from '../lib/bcbRates';
 import { MonthSelector } from './MonthSelector';
 import { HomeView } from './HomeView';
-import { TransactionsView } from './TransactionsView';
-import { BillsView } from './BillsView';
-import { InvestmentsView } from './InvestmentsView';
-import { SettingsView } from './SettingsView';
-import { QuickAddModal } from './QuickAddModal';
 import { AuthScreen } from './AuthScreen';
+
+const TransactionsView = dynamic(
+  () => import('./TransactionsView').then((m) => m.TransactionsView),
+  { ssr: false }
+);
+const BillsView = dynamic(() => import('./BillsView').then((m) => m.BillsView), {
+  ssr: false,
+});
+const InvestmentsView = dynamic(
+  () => import('./InvestmentsView').then((m) => m.InvestmentsView),
+  { ssr: false }
+);
+const SettingsView = dynamic(() => import('./SettingsView').then((m) => m.SettingsView), {
+  ssr: false,
+});
+const QuickAddModal = dynamic(() => import('./QuickAddModal').then((m) => m.QuickAddModal), {
+  ssr: false,
+});
 
 interface AuthUser {
   id: string;
@@ -44,6 +52,7 @@ export function FinanceApp() {
   const [movementsSubTab, setMovementsSubTab] = useState<'transactions' | 'bills'>('transactions');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddKind, setQuickAddKind] = useState<TransactionKind>('expense');
+  const [errorToast, setErrorToast] = useState<string | null>(null);
   const [rates, setRates] = useState<MarketRates>({
     selic: 13.75,
     cdi: 13.65,
@@ -52,23 +61,35 @@ export function FinanceApp() {
     source: 'fallback',
   });
 
-  const loadFinanceData = useCallback(async () => {
-    const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
-    const meData = await meRes.json();
-    if (!meData?.user) {
-      setUser(null);
-      setState(null);
-      setCheckingAuth(false);
-      return;
-    }
+  function notifyError(message: string) {
+    setErrorToast(message);
+    setTimeout(() => setErrorToast((curr) => (curr === message ? null : curr)), 5000);
+  }
 
-    setUser(meData.user);
-    const finRes = await fetch('/api/finance', { cache: 'no-store' });
-    if (finRes.ok) {
-      const finData = (await finRes.json()) as FinanceState;
-      setState(finData);
+  const loadFinanceData = useCallback(async () => {
+    try {
+      const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
+      const meData = await meRes.json();
+      if (!meData?.user) {
+        setUser(null);
+        setState(null);
+        setCheckingAuth(false);
+        return;
+      }
+
+      setUser(meData.user);
+      const finRes = await fetch('/api/finance', { cache: 'no-store' });
+      if (finRes.ok) {
+        const finData = (await finRes.json()) as FinanceState;
+        setState(finData);
+      } else {
+        notifyError('Não foi possível carregar seus dados financeiros.');
+      }
+    } catch {
+      notifyError('Sem conexão com o servidor. Tente novamente.');
+    } finally {
+      setCheckingAuth(false);
     }
-    setCheckingAuth(false);
   }, []);
 
   useEffect(() => {
@@ -99,30 +120,49 @@ export function FinanceApp() {
   }, [monthTransactions]);
 
   async function handleUpdateBalance(nextBalance: number) {
-    await fetch('/api/account', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ initialBalance: nextBalance }),
-    });
+    const previous = state?.initialBalance;
     setState((prev) => (prev ? { ...prev, initialBalance: nextBalance } : prev));
+    try {
+      const res = await fetch('/api/account', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initialBalance: nextBalance }),
+      });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      if (previous !== undefined) {
+        setState((prev) => (prev ? { ...prev, initialBalance: previous } : prev));
+      }
+      notifyError('Não foi possível salvar o saldo. Alteração desfeita.');
+    }
   }
 
   async function handleUpdateAccountName(accountName: string) {
-    await fetch('/api/account', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accountName }),
-    });
+    const previous = state?.accountName;
     setState((prev) => (prev ? { ...prev, accountName } : prev));
+    try {
+      const res = await fetch('/api/account', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountName }),
+      });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      if (previous !== undefined) {
+        setState((prev) => (prev ? { ...prev, accountName: previous } : prev));
+      }
+      notifyError('Erro ao atualizar o nome da conta.');
+    }
   }
 
   async function handleSaveTransactions(txs: Transaction[], newRecurring?: RecurringBill) {
-    const res = await fetch('/api/transactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transactions: txs, recurringBill: newRecurring }),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transactions: txs, recurringBill: newRecurring }),
+      });
+      if (!res.ok) throw new Error('failed');
       const data = await res.json();
       setState((prev) =>
         prev
@@ -135,6 +175,8 @@ export function FinanceApp() {
             }
           : prev
       );
+    } catch {
+      notifyError('Não foi possível salvar o lançamento. Verifique sua conexão.');
     }
   }
 
@@ -154,33 +196,56 @@ export function FinanceApp() {
         : prev
     );
 
-    await fetch(`/api/transactions/${txId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ isPaid: nextPaid }),
-    });
+    try {
+      const res = await fetch(`/api/transactions/${txId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isPaid: nextPaid }),
+      });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              transactions: prev.transactions.map((t) =>
+                t.id === txId ? { ...t, isPaid: target.isPaid } : t
+              ),
+            }
+          : prev
+      );
+      notifyError('Falha ao atualizar status de pagamento. Alteração desfeita.');
+    }
   }
 
   async function handleDeleteTx(txId: string) {
+    const prevTxs = state?.transactions ?? [];
     setState((prev) =>
-      prev
-        ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== txId) }
-        : prev
+      prev ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== txId) } : prev
     );
-    await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+    try {
+      const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      setState((prev) => (prev ? { ...prev, transactions: prevTxs } : prev));
+      notifyError('Não foi possível excluir o lançamento.');
+    }
   }
 
   async function handleAddBill(bill: RecurringBill) {
-    const res = await fetch('/api/bills', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bill),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch('/api/bills', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bill),
+      });
+      if (!res.ok) throw new Error('failed');
       const created = (await res.json()) as RecurringBill;
       setState((prev) =>
         prev ? { ...prev, recurringBills: [created, ...prev.recurringBills] } : prev
       );
+    } catch {
+      notifyError('Erro ao salvar conta fixa.');
     }
   }
 
@@ -200,57 +265,92 @@ export function FinanceApp() {
         : prev
     );
 
-    await fetch(`/api/bills/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ active: nextActive }),
-    });
+    try {
+      const res = await fetch(`/api/bills/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: nextActive }),
+      });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              recurringBills: prev.recurringBills.map((b) =>
+                b.id === id ? { ...b, active: target.active } : b
+              ),
+            }
+          : prev
+      );
+      notifyError('Não foi possível alterar a conta fixa.');
+    }
   }
 
   async function handleDeleteBill(id: string) {
+    const prevBills = state?.recurringBills ?? [];
     setState((prev) =>
       prev
         ? { ...prev, recurringBills: prev.recurringBills.filter((b) => b.id !== id) }
         : prev
     );
-    await fetch(`/api/bills/${id}`, { method: 'DELETE' });
+    try {
+      const res = await fetch(`/api/bills/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      setState((prev) => (prev ? { ...prev, recurringBills: prevBills } : prev));
+      notifyError('Não foi possível excluir a conta fixa.');
+    }
   }
 
   async function handleMaterializeMonthBills() {
-    const res = await fetch('/api/bills/materialize', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ monthKey }),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch('/api/bills/materialize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monthKey }),
+      });
+      if (!res.ok) throw new Error('failed');
       const data = await res.json();
       if (Array.isArray(data.transactions) && data.transactions.length > 0) {
         setState((prev) =>
           prev ? { ...prev, transactions: [...data.transactions, ...prev.transactions] } : prev
         );
       }
+    } catch {
+      notifyError('Erro ao lançar contas fixas deste mês.');
     }
   }
 
   async function handleAddInvestment(item: InvestmentItem) {
-    const res = await fetch('/api/investments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(item),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch('/api/investments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(item),
+      });
+      if (!res.ok) throw new Error('failed');
       const created = (await res.json()) as InvestmentItem;
       setState((prev) =>
         prev ? { ...prev, investments: [created, ...prev.investments] } : prev
       );
+    } catch {
+      notifyError('Não foi possível registrar o investimento.');
     }
   }
 
   async function handleDeleteInvestment(id: string) {
+    const prevInvs = state?.investments ?? [];
     setState((prev) =>
       prev ? { ...prev, investments: prev.investments.filter((i) => i.id !== id) } : prev
     );
-    await fetch(`/api/investments/${id}`, { method: 'DELETE' });
+    try {
+      const res = await fetch(`/api/investments/${id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      setState((prev) => (prev ? { ...prev, investments: prevInvs } : prev));
+      notifyError('Não foi possível excluir o investimento.');
+    }
   }
 
   async function handleLogout() {
@@ -261,7 +361,7 @@ export function FinanceApp() {
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#060709] text-sm font-semibold text-[#8A94A6]">
+      <div className="flex min-h-screen items-center justify-center bg-obsidian text-sm font-semibold text-ink-secondary">
         Carregando Sobra...
       </div>
     );
@@ -272,8 +372,27 @@ export function FinanceApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#060709] text-[#F8FAFC]">
+    <div className="min-h-screen bg-obsidian text-ink">
       <MonthSelector monthKey={monthKey} onChangeMonth={setMonthKey} />
+
+      {errorToast && (
+        <div
+          role="alert"
+          className="mx-auto mt-3 flex max-w-md items-center justify-between gap-2 px-5"
+        >
+          <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-coral/35 bg-coral/10 px-3.5 py-2.5 text-xs font-semibold text-coral">
+            <span>{errorToast}</span>
+            <button
+              type="button"
+              onClick={() => setErrorToast(null)}
+              className="flex h-11 w-11 -mr-2 items-center justify-center rounded-full hover:bg-coral/15"
+              aria-label="Fechar aviso de erro"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto max-w-md px-5 pt-5">
         {activeTab === 'home' && (
@@ -297,25 +416,33 @@ export function FinanceApp() {
 
         {activeTab === 'movements' && (
           <div className="space-y-4 pb-28">
-            <div className="grid grid-cols-2 gap-1 rounded-full border border-[#1F2430] bg-[#0D0F14] p-1">
+            <div
+              role="tablist"
+              aria-label="Tipo de movimento"
+              className="grid grid-cols-2 gap-1 rounded-full border border-hairline bg-surface p-1"
+            >
               <button
                 type="button"
+                role="tab"
+                aria-selected={movementsSubTab === 'transactions'}
                 onClick={() => setMovementsSubTab('transactions')}
-                className={`h-9 rounded-full text-xs font-bold transition ${
+                className={`h-11 rounded-full text-xs font-bold transition ${
                   movementsSubTab === 'transactions'
-                    ? 'bg-[#F8FAFC] text-[#060709]'
-                    : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+                    ? 'bg-ink text-obsidian'
+                    : 'text-ink-secondary hover:text-ink'
                 }`}
               >
                 Lançamentos
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={movementsSubTab === 'bills'}
                 onClick={() => setMovementsSubTab('bills')}
-                className={`h-9 rounded-full text-xs font-bold transition ${
+                className={`h-11 rounded-full text-xs font-bold transition ${
                   movementsSubTab === 'bills'
-                    ? 'bg-[#F8FAFC] text-[#060709]'
-                    : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+                    ? 'bg-ink text-obsidian'
+                    : 'text-ink-secondary hover:text-ink'
                 }`}
               >
                 Contas fixas
@@ -369,33 +496,34 @@ export function FinanceApp() {
         )}
       </main>
 
-      {/* Navegação Inferior Integrada com Botão + Central */}
       <nav
         aria-label="Navegação principal"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#1F2430] bg-[#060709]/95 backdrop-blur-md safe-bottom"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-hairline bg-obsidian/95 backdrop-blur-md safe-bottom"
       >
         <div className="mx-auto grid max-w-md grid-cols-5 items-center px-2 pt-2">
           <button
             type="button"
+            aria-current={activeTab === 'home' ? 'page' : undefined}
             onClick={() => setActiveTab('home')}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
-              activeTab === 'home' ? 'text-[#F8FAFC]' : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+              activeTab === 'home' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             <Home className={`h-5 w-5 ${activeTab === 'home' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
             <span>Início</span>
             <span
               className={`h-1 w-1 rounded-full ${
-                activeTab === 'home' ? 'bg-[#2CE5A7]' : 'bg-transparent'
+                activeTab === 'home' ? 'bg-mint' : 'bg-transparent'
               }`}
             />
           </button>
 
           <button
             type="button"
+            aria-current={activeTab === 'movements' ? 'page' : undefined}
             onClick={() => setActiveTab('movements')}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
-              activeTab === 'movements' ? 'text-[#F8FAFC]' : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+              activeTab === 'movements' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             <ListOrdered
@@ -404,7 +532,7 @@ export function FinanceApp() {
             <span>Movimentos</span>
             <span
               className={`h-1 w-1 rounded-full ${
-                activeTab === 'movements' ? 'bg-[#2CE5A7]' : 'bg-transparent'
+                activeTab === 'movements' ? 'bg-mint' : 'bg-transparent'
               }`}
             />
           </button>
@@ -416,7 +544,7 @@ export function FinanceApp() {
                 setQuickAddKind('expense');
                 setQuickAddOpen(true);
               }}
-              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2CE5A7] text-[#060709] transition hover:brightness-105 active:scale-95"
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-mint text-obsidian transition hover:brightness-105 active:scale-95"
               aria-label="Novo lançamento"
             >
               <Plus className="h-6 w-6 stroke-[2.6]" />
@@ -425,27 +553,31 @@ export function FinanceApp() {
 
           <button
             type="button"
+            aria-current={activeTab === 'investments' ? 'page' : undefined}
             onClick={() => setActiveTab('investments')}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
-              activeTab === 'investments' ? 'text-[#F8FAFC]' : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+              activeTab === 'investments' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             <TrendingUp
-              className={`h-5 w-5 ${activeTab === 'investments' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`}
+              className={`h-5 w-5 ${
+                activeTab === 'investments' ? 'stroke-[2.3]' : 'stroke-[1.8]'
+              }`}
             />
             <span>Investir</span>
             <span
               className={`h-1 w-1 rounded-full ${
-                activeTab === 'investments' ? 'bg-[#2CE5A7]' : 'bg-transparent'
+                activeTab === 'investments' ? 'bg-mint' : 'bg-transparent'
               }`}
             />
           </button>
 
           <button
             type="button"
+            aria-current={activeTab === 'settings' ? 'page' : undefined}
             onClick={() => setActiveTab('settings')}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
-              activeTab === 'settings' ? 'text-[#F8FAFC]' : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+              activeTab === 'settings' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             <User
@@ -454,20 +586,22 @@ export function FinanceApp() {
             <span>Conta</span>
             <span
               className={`h-1 w-1 rounded-full ${
-                activeTab === 'settings' ? 'bg-[#2CE5A7]' : 'bg-transparent'
+                activeTab === 'settings' ? 'bg-mint' : 'bg-transparent'
               }`}
             />
           </button>
         </div>
       </nav>
 
-      <QuickAddModal
-        open={quickAddOpen}
-        defaultKind={quickAddKind}
-        monthKey={monthKey}
-        onClose={() => setQuickAddOpen(false)}
-        onSaveTransactions={handleSaveTransactions}
-      />
+      {quickAddOpen && (
+        <QuickAddModal
+          open={quickAddOpen}
+          defaultKind={quickAddKind}
+          monthKey={monthKey}
+          onClose={() => setQuickAddOpen(false)}
+          onSaveTransactions={handleSaveTransactions}
+        />
+      )}
     </div>
   );
 }

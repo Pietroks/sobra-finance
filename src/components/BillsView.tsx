@@ -70,20 +70,20 @@ export function BillsView({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4">
+      <div className="rounded-2xl border border-hairline bg-surface p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#8A94A6]">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">
               Total fixo obrigatório / mês
             </span>
-            <p className="font-mono-num mt-1.5 text-3xl font-bold text-[#F5B942]">
+            <p className="font-mono-num mt-1.5 text-3xl font-bold text-amber-bill">
               {formatBRL(totalMonthlyMandatory)}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="flex h-9 items-center gap-1 rounded-full bg-[#2CE5A7] px-3.5 text-xs font-bold text-[#060709]"
+            className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             Fixa
@@ -94,7 +94,7 @@ export function BillsView({
           <button
             type="button"
             onClick={onMaterializeMonthBills}
-            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#2CE5A7]/35 bg-[#2CE5A7]/10 text-xs font-bold text-[#2CE5A7] hover:bg-[#2CE5A7]/15"
+            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-mint/35 bg-mint/10 text-xs font-bold text-mint hover:bg-mint/15"
           >
             <CheckCheck className="h-4 w-4" />
             Lançar {missingCount} conta{missingCount > 1 ? 's' : ''} pendente
@@ -106,36 +106,41 @@ export function BillsView({
       {showForm && (
         <form
           onSubmit={handleAdd}
-          className="space-y-3 rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4"
+          className="space-y-3 rounded-2xl border border-hairline bg-surface p-4"
         >
-          <h3 className="text-sm font-bold text-[#F8FAFC]">Nova conta fixa</h3>
+          <h3 className="text-sm font-bold text-ink">Nova conta fixa</h3>
           <input
             type="text"
+            aria-label="Nome da conta fixa"
             placeholder="Ex: Fatura C6, Aluguel, Internet..."
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
-            className="h-11 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] placeholder:text-[#5B6475] focus:border-[#2CE5A7] focus:outline-none"
+            className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
           />
           <div className="grid grid-cols-2 gap-2.5">
             <input
               type="text"
               inputMode="decimal"
+              aria-label="Valor mensal (R$)"
               placeholder="Valor mensal (R$)"
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
               required
-              className="font-mono-num h-11 rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] placeholder:text-[#5B6475] focus:border-[#2CE5A7] focus:outline-none"
+              className="font-mono-num h-11 rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
             />
-            <div className="flex h-11 items-center gap-2 rounded-xl border border-[#1F2430] bg-[#060709] px-3">
-              <span className="text-xs text-[#8A94A6]">Dia:</span>
+            <div className="flex h-11 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3">
+              <label htmlFor="bill-day" className="text-xs text-ink-secondary">
+                Dia:
+              </label>
               <input
+                id="bill-day"
                 type="number"
                 min={1}
                 max={31}
                 value={dayOfMonth}
                 onChange={(e) => setDayOfMonth(Number(e.target.value) || 10)}
-                className="font-mono-num w-full bg-transparent text-sm text-[#F8FAFC] focus:outline-none"
+                className="font-mono-num w-full bg-transparent text-sm text-ink focus:outline-none"
               />
             </div>
           </div>
@@ -145,11 +150,12 @@ export function BillsView({
               <button
                 key={c}
                 type="button"
+                aria-pressed={category === c}
                 onClick={() => setCategory(c)}
-                className={`h-8 shrink-0 rounded-full px-3 text-xs font-semibold ${
+                className={`h-11 shrink-0 rounded-full px-3.5 text-xs font-semibold ${
                   category === c
-                    ? 'bg-[#F8FAFC] text-[#060709]'
-                    : 'border border-[#1F2430] bg-[#14171F] text-[#8A94A6]'
+                    ? 'bg-ink text-obsidian'
+                    : 'border border-hairline bg-surface-elevated text-ink-secondary'
                 }`}
               >
                 {CATEGORY_META[c].label}
@@ -159,50 +165,50 @@ export function BillsView({
 
           <button
             type="submit"
-            className="h-11 w-full rounded-full bg-[#2CE5A7] text-xs font-bold text-[#060709]"
+            className="h-11 w-full rounded-full bg-mint text-xs font-bold text-obsidian"
           >
             Salvar conta fixa
           </button>
         </form>
       )}
 
-      <div className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
+      <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
         {bills.map((bill) => {
           const cat = CATEGORY_META[bill.category];
           const inMonth = existingRuleIdsInMonth.has(bill.id);
           return (
             <div
               key={bill.id}
-              className={`flex items-center justify-between gap-2 px-4 py-3.5 transition ${
+              className={`flex items-center justify-between gap-2 px-4 py-3 transition ${
                 bill.active ? '' : 'opacity-45'
               }`}
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F5B942]" />
-                  <p className="truncate text-sm font-semibold text-[#F8FAFC]">{bill.title}</p>
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-bill" />
+                  <p className="truncate text-sm font-semibold text-ink">{bill.title}</p>
                 </div>
-                <p className="mt-0.5 text-[11px] text-[#8A94A6]">
+                <p className="mt-0.5 text-[11px] text-ink-secondary">
                   {cat.label} • Dia {bill.dayOfMonth} •{' '}
                   {inMonth ? (
-                    <span className="text-[#2CE5A7]">No mês atual</span>
+                    <span className="text-mint">No mês atual</span>
                   ) : (
-                    <span className="text-[#F5B942]">Prevista</span>
+                    <span className="text-amber-bill">Prevista</span>
                   )}
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span className="font-mono-num text-sm font-semibold text-[#F8FAFC]">
+              <div className="flex shrink-0 items-center gap-1">
+                <span className="font-mono-num text-sm font-semibold text-ink">
                   {formatBRL(bill.amount)}
                 </span>
                 <button
                   type="button"
                   onClick={() => onToggleBillActive(bill.id)}
-                  className={`h-8 rounded-full px-2.5 text-[10px] font-bold ${
+                  className={`h-11 rounded-full px-3 text-[11px] font-bold ${
                     bill.active
-                      ? 'border border-[#2CE5A7]/30 bg-[#2CE5A7]/10 text-[#2CE5A7]'
-                      : 'border border-[#1F2430] bg-[#14171F] text-[#8A94A6]'
+                      ? 'border border-mint/30 bg-mint/10 text-mint'
+                      : 'border border-hairline bg-surface-elevated text-ink-secondary'
                   }`}
                 >
                   {bill.active ? 'Ativa' : 'Pausa'}
@@ -210,8 +216,8 @@ export function BillsView({
                 <button
                   type="button"
                   onClick={() => onDeleteBill(bill.id)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-[#5B6475] hover:bg-[#14171F] hover:text-[#F26D6D]"
-                  aria-label="Excluir conta fixa"
+                  className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-coral"
+                  aria-label={`Excluir ${bill.title}`}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
