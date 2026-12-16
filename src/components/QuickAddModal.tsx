@@ -9,7 +9,15 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
-import { CATEGORY_META, createId, getTodayISO, parseBRLInput, shiftMonth } from '../lib/format';
+import {
+  CATEGORY_META,
+  createId,
+  formatBRL,
+  formatMonthLabel,
+  getTodayISO,
+  parseBRLInput,
+  shiftMonth,
+} from '../lib/format';
 
 interface QuickAddModalProps {
   open: boolean;
@@ -374,7 +382,13 @@ export function QuickAddModal({
                 id="qa-date"
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => {
+                  const nextDate = e.target.value;
+                  setDate(nextDate);
+                  if (!isEditing && nextDate > getTodayISO()) {
+                    setIsPaid(false);
+                  }
+                }}
                 className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-2.5 text-xs text-ink focus:border-mint focus:outline-none"
               />
             </div>
@@ -486,19 +500,41 @@ export function QuickAddModal({
               )}
 
               {kind === 'expense' && !isEditing && frequency === 'installment' && (
-                <div className="flex items-center justify-between rounded-xl border border-hairline bg-surface px-3.5 py-2">
-                  <label htmlFor="qa-installments" className="text-xs font-medium text-ink-secondary">
-                    Número de parcelas
-                  </label>
-                  <input
-                    id="qa-installments"
-                    type="number"
-                    min={2}
-                    max={36}
-                    value={installments}
-                    onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
-                    className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-obsidian text-center text-sm font-bold text-ink"
-                  />
+                <div className="space-y-2 rounded-xl border border-hairline bg-surface p-3">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="qa-installments"
+                      className="text-xs font-medium text-ink-secondary"
+                    >
+                      Número de parcelas
+                    </label>
+                    <input
+                      id="qa-installments"
+                      type="number"
+                      min={2}
+                      max={36}
+                      value={installments}
+                      onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
+                      className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-obsidian text-center text-sm font-bold text-ink"
+                    />
+                  </div>
+                  {(() => {
+                    const parsedTotal = parseBRLInput(amountStr);
+                    const startM = date.slice(0, 7);
+                    const endM = shiftMonth(startM, Math.max(installments - 1, 0));
+                    const perVal =
+                      Number.isFinite(parsedTotal) && parsedTotal > 0
+                        ? parsedTotal / installments
+                        : 0;
+                    return (
+                      <p className="text-[11px] leading-relaxed text-mint">
+                        Serão criadas <strong>{installments} parcelas</strong>
+                        {perVal > 0 ? ` de ${formatBRL(perVal)}` : ''}:{' '}
+                        <strong>{formatMonthLabel(startM)}</strong> →{' '}
+                        <strong>{formatMonthLabel(endM)}</strong>
+                      </p>
+                    );
+                  })()}
                 </div>
               )}
 

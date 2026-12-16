@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, Check, Pencil, Plus } from 'lucide-react';
+import { Check, Pencil, Plus } from 'lucide-react';
 import { FinanceState, RecurringBill, Transaction } from '../types/finance';
 import { MonthlySummary } from '../lib/financeMath';
-import { formatBRL, formatShortDate, parseBRLInput } from '../lib/format';
+import { formatBRL, formatMonthLabel, formatShortDate, parseBRLInput } from '../lib/format';
 
 interface HomeViewProps {
   state: FinanceState;
@@ -13,6 +13,7 @@ interface HomeViewProps {
   existingRuleIdsInMonth: Set<string>;
   isCurrentMonth: boolean;
   hideValues: boolean;
+  busyPayIds: Set<string>;
   onGoToCurrentMonth: () => void;
   onReconcileTodayBalance: (targetTodayBalance: number) => void;
   onTogglePaid: (txId: string) => void;
@@ -24,8 +25,8 @@ interface HomeViewProps {
 }
 
 type UnifiedMandatoryItem =
-  | { kind: 'tx'; day: number; tx: Transaction }
-  | { kind: 'bill'; day: number; bill: RecurringBill };
+  | { kind: 'tx'; id: string; day: number; tx: Transaction }
+  | { kind: 'bill'; id: string; day: number; bill: RecurringBill };
 
 export function HomeView({
   state,
@@ -34,6 +35,7 @@ export function HomeView({
   existingRuleIdsInMonth,
   isCurrentMonth,
   hideValues,
+  busyPayIds,
   onGoToCurrentMonth,
   onReconcileTodayBalance,
   onTogglePaid,
@@ -47,6 +49,8 @@ export function HomeView({
   const [balanceInput, setBalanceInput] = useState(String(summary.currentCashBalance.toFixed(2)));
   const [balanceError, setBalanceError] = useState<string | null>(null);
 
+  const todayDay = new Date().getDate();
+
   const pendingMandatoryTxs = monthTransactions.filter(
     (t) => t.kind === 'expense' && t.isMandatory && !t.isPaid
   );
@@ -55,15 +59,16 @@ export function HomeView({
     (b) => b.active && b.kind === 'expense' && b.isMandatory && !existingRuleIdsInMonth.has(b.id)
   );
 
-  // Lista unificada e ordenada cronologicamente por dia de vencimento
   const upcomingItems: UnifiedMandatoryItem[] = [
     ...pendingMandatoryTxs.map((tx) => ({
       kind: 'tx' as const,
+      id: tx.id,
       day: Number(tx.date.slice(8, 10)) || 1,
       tx,
     })),
     ...unmaterializedMandatoryBills.map((bill) => ({
       kind: 'bill' as const,
+      id: bill.id,
       day: bill.dayOfMonth,
       bill,
     })),
@@ -73,16 +78,18 @@ export function HomeView({
     state.recurringBills.some((b) => b.active && b.isMandatory) ||
     monthTransactions.some((t) => t.kind === 'expense' && t.isMandatory);
 
-  const isPositive = summary.availableAfterMandatory > 0;
-  const isNegative = summary.availableAfterMandatory < 0;
+  // No mês atual: Sobra ancorada no saldo de hoje. Em outros meses: Fluxo do mês (Entradas - Obrigatórias).
+  const monthTotalIncome = summary.incomeReceived + summary.incomePending;
+  const monthFlowNet = monthTotalIncome - summary.mandatoryTotal;
+  const heroValue = isCurrentMonth ? summary.availableAfterMandatory : monthFlowNet;
 
-  // Trilha matemática exata no instante atual: Em conta → Faltam pagar → Sobra
-  const totalBase = Math.max(
-    summary.mandatoryPending + Math.max(summary.availableAfterMandatory, 0),
-    1
-  );
-  const pendingPct = Math.min(100, Math.max(0, (summary.mandatoryPending / totalBase) * 100));
-  const freePct = isPositive ? Math.max(0, 100 - pendingPct) : 0;
+  const isPositive = heroValue > 0;
+  const isNegative = heroValue < 0;
+
+  const barLeftValue = isCurrentMonth ? summary.mandatoryPending : summary.mandatoryTotal;
+  const totalBase = Math.max(barLeftValue + Math.max(heroValue, 0), 1);
+  const leftPct = Math.min(100, Math.max(0, (barLeftValue / totalBase) * 100));
+  const freePct = isPositive ? Math.max(0, 100 - leftPct) : 0;
 
   const shortAccountLabel = state.accountName.split('(')[0].trim() || 'Em conta';
 
@@ -105,18 +112,20 @@ export function HomeView({
   }
 
   return (
-    <div className="space-y-6 pb-28">
-      {/* HERO FOCAL: Sobra Livre do Mês */}
+    <div className="space-y-5 pb-28">
+      {/* HERO FOCAL */}
       <section className="pt-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">
-            Sobra livre do mês
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
+            {isCurrentMonth
+              ? 'Sobra livre do mês'
+              : `Fluxo de ${formatMonthLabel(summary.monthKey)}`}
           </span>
           {isCurrentMonth ? (
             <button
               type="button"
               onClick={() => (editingBalance ? setEditingBalance(false) : openBalanceEditor())}
-              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary transition hover:text-ink"
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary transition hover:text-ink"
             >
               <Pencil className="h-3.5 w-3.5 text-mint" />
               Conciliar saldo
@@ -125,25 +134,27 @@ export function HomeView({
             <button
               type="button"
               onClick={onGoToCurrentMonth}
-              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-mint/30 bg-mint/10 px-3.5 text-xs font-semibold text-mint"
+              className="inline-flex h-11 shrink-0 items-center whitespace-nowrap rounded-full border border-mint/30 bg-mint/10 px-3.5 text-xs font-semibold text-mint"
             >
-              Voltar p/ mês atual
+              Voltar p/ hoje
             </button>
           )}
         </div>
 
         <h1
-          className={`font-mono-num mt-1.5 text-[40px] font-bold leading-none tracking-tight sm:text-[44px] ${
-            isNegative ? 'text-coral' : 'text-mint'
+          className={`font-mono-num mt-1.5 text-[36px] font-bold leading-none tracking-tight sm:text-[42px] ${
+            isNegative ? 'text-coral' : isPositive ? 'text-mint' : 'text-ink'
           }`}
         >
-          {formatBRL(summary.availableAfterMandatory, hideValues)}
+          {formatBRL(heroValue, hideValues)}
         </h1>
 
-        <p className="mt-2.5 text-[13px] text-ink-secondary">
-          {isNegative
-            ? 'Falta cobrir obrigações pendentes deste mês'
-            : 'Depois de pagar o que ainda falta neste mês'}
+        <p className="mt-2 text-[13px] text-ink-secondary">
+          {!isCurrentMonth
+            ? 'Projeção do mês (entradas − contas obrigatórias)'
+            : isNegative
+              ? 'Falta cobrir obrigações pendentes deste mês'
+              : 'Depois de pagar o que ainda falta neste mês'}
         </p>
 
         {editingBalance && isCurrentMonth && (
@@ -163,7 +174,7 @@ export function HomeView({
               </p>
             )}
             <div className="flex items-center gap-2">
-              <div className="flex h-11 w-full items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+              <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
                 <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
                 <input
                   id="home-reconcile-balance"
@@ -172,7 +183,7 @@ export function HomeView({
                   value={balanceInput}
                   onChange={(e) => setBalanceInput(e.target.value)}
                   placeholder="0,00"
-                  className="font-mono-num w-full bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                  className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
                   autoFocus
                 />
               </div>
@@ -185,7 +196,7 @@ export function HomeView({
               </button>
               <button
                 type="submit"
-                className="h-11 shrink-0 rounded-xl bg-mint px-4 text-xs font-bold text-obsidian"
+                className="h-11 shrink-0 rounded-xl bg-mint px-3.5 text-xs font-bold text-obsidian"
               >
                 Salvar
               </button>
@@ -194,17 +205,17 @@ export function HomeView({
         )}
       </section>
 
-      {/* TRILHA PROPORCIONAL: Em conta → Faltam pagar → Sobra (fecha exato no dia de hoje) */}
+      {/* TRILHA PROPORCIONAL MOBILE-FIRST (3 colunas simétricas, nunca quebra linha) */}
       <section className="rounded-2xl border border-hairline bg-surface p-4">
         <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface-elevated">
           {isNegative ? (
             <div className="h-full w-full rounded-full bg-coral transition-all duration-300" />
           ) : (
             <>
-              {pendingPct > 0 && (
+              {leftPct > 0 && (
                 <div
                   className="h-full rounded-l-full bg-amber-bill transition-all duration-300"
-                  style={{ width: `${pendingPct}%` }}
+                  style={{ width: `${leftPct}%` }}
                 />
               )}
               {freePct > 0 && (
@@ -217,68 +228,69 @@ export function HomeView({
           )}
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-1">
+        <div className="mt-3.5 grid grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => (isCurrentMonth ? openBalanceEditor() : onGoToCurrentMonth())}
-            className="min-h-[44px] text-left"
+            className="min-h-[44px] min-w-0 text-left"
           >
-            <span className="block max-w-[96px] truncate text-[11px] font-medium text-ink-secondary">
-              {shortAccountLabel}
+            <span className="block truncate text-[11px] font-medium text-ink-secondary">
+              {isCurrentMonth ? shortAccountLabel : 'Entradas'}
             </span>
-            <span className="font-mono-num mt-0.5 block text-[13px] font-bold text-ink">
-              {formatBRL(summary.currentCashBalance, hideValues)}
-            </span>
-          </button>
-
-          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-
-          <button type="button" onClick={onGoToBills} className="min-h-[44px] text-left">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-ink-secondary">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-bill" />
-              Faltam pagar
-            </span>
-            <span className="font-mono-num mt-0.5 block text-[13px] font-bold text-ink">
-              {formatBRL(summary.mandatoryPending, hideValues)}
+            <span className="font-mono-num mt-0.5 block whitespace-nowrap text-xs font-bold text-ink sm:text-[13px]">
+              {formatBRL(
+                isCurrentMonth ? summary.currentCashBalance : monthTotalIncome,
+                hideValues
+              )}
             </span>
           </button>
 
-          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+          <button type="button" onClick={onGoToBills} className="min-h-[44px] min-w-0 text-center">
+            <span className="inline-flex items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium text-ink-secondary">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-bill" />
+              {isCurrentMonth ? 'Faltam' : 'Obrigat.'}
+            </span>
+            <span className="font-mono-num mt-0.5 block whitespace-nowrap text-xs font-bold text-ink sm:text-[13px]">
+              {formatBRL(barLeftValue, hideValues)}
+            </span>
+          </button>
 
-          <div className="text-right">
-            <span className="flex items-center justify-end gap-1.5 text-[11px] font-medium text-ink-secondary">
+          <div className="min-w-0 text-right">
+            <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap text-[11px] font-medium text-ink-secondary">
               <span
-                className={`h-1.5 w-1.5 rounded-full ${isNegative ? 'bg-coral' : 'bg-mint'}`}
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  isNegative ? 'bg-coral' : isPositive ? 'bg-mint' : 'bg-ink-muted'
+                }`}
               />
-              Sobra
+              {isCurrentMonth ? 'Sobra' : 'Saldo'}
             </span>
             <span
-              className={`font-mono-num mt-0.5 block text-[13px] font-bold ${
-                isNegative ? 'text-coral' : 'text-mint'
+              className={`font-mono-num mt-0.5 block whitespace-nowrap text-xs font-bold sm:text-[13px] ${
+                isNegative ? 'text-coral' : isPositive ? 'text-mint' : 'text-ink'
               }`}
             >
-              {formatBRL(summary.availableAfterMandatory, hideValues)}
+              {formatBRL(heroValue, hideValues)}
             </span>
           </div>
         </div>
 
-        {summary.incomePending > 0 && (
+        {isCurrentMonth && summary.incomePending > 0 && (
           <p className="mt-2.5 border-t border-hairline pt-2 text-[11px] text-ink-secondary">
             Inclui{' '}
             <strong className="font-mono-num text-mint">
               +{formatBRL(summary.incomePending, hideValues)}
             </strong>{' '}
-            de entradas previstas ainda a receber neste mês.
+            de entradas previstas a receber neste mês.
           </p>
         )}
       </section>
 
       {/* AÇÕES PRIMÁRIAS EM PÍLULA */}
-      <section className="grid grid-cols-2 gap-3">
+      <section className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           onClick={() => onOpenQuickAdd('expense')}
-          className="flex h-12 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-sm font-semibold text-ink transition hover:bg-surface-hover active:scale-[0.98]"
+          className="flex h-12 items-center justify-center whitespace-nowrap rounded-full border border-hairline bg-surface-elevated px-3 text-sm font-semibold text-ink transition hover:bg-surface-hover active:scale-[0.98]"
         >
           Registrar gasto
         </button>
@@ -287,7 +299,7 @@ export function HomeView({
           <button
             type="button"
             onClick={onGoToBills}
-            className="flex h-12 items-center justify-center rounded-full bg-mint text-sm font-bold text-obsidian transition hover:brightness-105 active:scale-[0.98]"
+            className="flex h-12 items-center justify-center whitespace-nowrap rounded-full bg-mint px-3 text-sm font-bold text-obsidian transition hover:brightness-105 active:scale-[0.98]"
           >
             Cadastrar fixa
           </button>
@@ -295,7 +307,7 @@ export function HomeView({
           <button
             type="button"
             onClick={onGoToInvestSimulator}
-            className="flex h-12 items-center justify-center rounded-full bg-mint text-sm font-bold text-obsidian transition hover:brightness-105 active:scale-[0.98]"
+            className="flex h-12 items-center justify-center whitespace-nowrap rounded-full bg-mint px-3 text-sm font-bold text-obsidian transition hover:brightness-105 active:scale-[0.98]"
           >
             Investir sobra
           </button>
@@ -303,17 +315,17 @@ export function HomeView({
           <button
             type="button"
             onClick={onGoToBills}
-            className="flex h-12 items-center justify-center rounded-full border border-amber-bill/40 bg-amber-bill/15 text-sm font-bold text-amber-bill transition hover:bg-amber-bill/20 active:scale-[0.98]"
+            className="flex h-12 items-center justify-center whitespace-nowrap rounded-full border border-amber-bill/40 bg-amber-bill/15 px-3 text-sm font-bold text-amber-bill transition hover:bg-amber-bill/20 active:scale-[0.98]"
           >
             Ver obrigações
           </button>
         )}
       </section>
 
-      {/* PRÓXIMAS OBRIGATÓRIAS (Ordenadas cronologicamente + Onboarding de 1º uso) */}
+      {/* PRÓXIMAS OBRIGATÓRIAS */}
       <section>
         <div className="mb-2 flex items-center justify-between px-0.5">
-          <h2 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
             Próximas obrigatórias
           </h2>
           <button
@@ -370,67 +382,62 @@ export function HomeView({
           )
         ) : (
           <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
-            {upcomingItems.map((item) =>
-              item.kind === 'tx' ? (
+            {upcomingItems.map((item) => {
+              const isOverdue = isCurrentMonth && item.day < todayDay;
+              const isBusy = busyPayIds.has(item.id);
+              const title = item.kind === 'tx' ? item.tx.title : item.bill.title;
+              const amount = item.kind === 'tx' ? item.tx.amount : item.bill.amount;
+              const dayStr =
+                item.kind === 'tx'
+                  ? formatShortDate(item.tx.date).slice(0, 2)
+                  : String(item.bill.dayOfMonth).padStart(2, '0');
+
+              return (
                 <div
-                  key={item.tx.id}
-                  className="flex items-center justify-between gap-3 px-3.5 py-3"
+                  key={item.id}
+                  className={`flex items-center justify-between gap-2.5 px-3.5 py-3 ${
+                    isBusy ? 'opacity-50' : ''
+                  }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => onTogglePaid(item.tx.id)}
-                      className="group -ml-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated"
-                      aria-label={`Marcar ${item.tx.title} como pago`}
+                      disabled={isBusy}
+                      onClick={() =>
+                        item.kind === 'tx'
+                          ? onTogglePaid(item.tx.id)
+                          : onPayRecurringBill(item.bill)
+                      }
+                      className="group -ml-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated disabled:opacity-50"
+                      aria-label={`Marcar ${title} como pago`}
                     >
                       <span className="flex h-6 w-6 items-center justify-center rounded-full border border-hairline-strong bg-transparent transition group-hover:border-mint">
                         <Check className="h-3.5 w-3.5 text-mint opacity-0 transition group-hover:opacity-100" />
                       </span>
                     </button>
-                    <div className="min-w-0">
-                      <p className="truncate text-[15px] font-semibold text-ink">{item.tx.title}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-semibold text-ink">{title}</p>
                       <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-secondary">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-bill" />
-                        Dia {formatShortDate(item.tx.date).slice(0, 2)}
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                            isOverdue ? 'bg-coral' : 'bg-amber-bill'
+                          }`}
+                        />
+                        <span className={isOverdue ? 'font-semibold text-coral' : ''}>
+                          {isOverdue ? `Venceu dia ${dayStr}` : `Dia ${dayStr}`}
+                        </span>
+                        {item.kind === 'bill' && (
+                          <span className="truncate text-ink-muted">• Fixa</span>
+                        )}
                       </p>
                     </div>
                   </div>
-                  <span className="font-mono-num shrink-0 text-[15px] font-semibold text-ink">
-                    {formatBRL(item.tx.amount, hideValues)}
+                  <span className="font-mono-num shrink-0 whitespace-nowrap text-sm font-semibold text-ink">
+                    {formatBRL(amount, hideValues)}
                   </span>
                 </div>
-              ) : (
-                <div
-                  key={item.bill.id}
-                  className="flex items-center justify-between gap-3 px-3.5 py-3"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onPayRecurringBill(item.bill)}
-                      className="group -ml-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated"
-                      aria-label={`Marcar conta fixa ${item.bill.title} como paga neste mês`}
-                    >
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full border border-hairline-strong bg-transparent transition group-hover:border-mint">
-                        <Check className="h-3.5 w-3.5 text-mint opacity-0 transition group-hover:opacity-100" />
-                      </span>
-                    </button>
-                    <div className="min-w-0">
-                      <p className="truncate text-[15px] font-semibold text-ink">
-                        {item.bill.title}
-                      </p>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-secondary">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-bill" />
-                        Dia {String(item.bill.dayOfMonth).padStart(2, '0')} • Fixa mensal
-                      </p>
-                    </div>
-                  </div>
-                  <span className="font-mono-num shrink-0 text-[15px] font-semibold text-ink">
-                    {formatBRL(item.bill.amount, hideValues)}
-                  </span>
-                </div>
-              )
-            )}
+              );
+            })}
           </div>
         )}
       </section>
@@ -440,21 +447,25 @@ export function HomeView({
         <button
           type="button"
           onClick={onGoToVariableExpenses}
-          className="min-h-[44px] rounded-2xl border border-hairline bg-surface px-4 py-3 text-left transition hover:bg-surface-elevated"
+          className="min-h-[44px] min-w-0 rounded-2xl border border-hairline bg-surface px-3.5 py-3 text-left transition hover:bg-surface-elevated"
         >
-          <span className="text-[11px] font-medium text-ink-secondary">Gastos livres no mês</span>
-          <p className="font-mono-num mt-1 text-base font-bold text-ink">
+          <span className="block truncate text-[11px] font-medium text-ink-secondary">
+            Gastos livres
+          </span>
+          <p className="font-mono-num mt-1 whitespace-nowrap text-sm font-bold text-ink sm:text-base">
             {formatBRL(summary.variableTotal, hideValues)}
           </p>
         </button>
         <button
           type="button"
           onClick={() => onOpenQuickAdd('income')}
-          className="min-h-[44px] rounded-2xl border border-hairline bg-surface px-4 py-3 text-left transition hover:bg-surface-elevated"
+          className="min-h-[44px] min-w-0 rounded-2xl border border-hairline bg-surface px-3.5 py-3 text-left transition hover:bg-surface-elevated"
         >
-          <span className="text-[11px] font-medium text-ink-secondary">Entradas no mês</span>
-          <p className="font-mono-num mt-1 text-base font-bold text-mint">
-            +{formatBRL(summary.incomeReceived + summary.incomePending, hideValues)}
+          <span className="block truncate text-[11px] font-medium text-ink-secondary">
+            Entradas no mês
+          </span>
+          <p className="font-mono-num mt-1 whitespace-nowrap text-sm font-bold text-mint sm:text-base">
+            +{formatBRL(monthTotalIncome, hideValues)}
           </p>
         </button>
       </section>

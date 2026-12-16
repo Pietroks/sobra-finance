@@ -65,16 +65,16 @@ export function InvestmentsView({
   const [subTab, setSubTab] = useState<InvestmentSubTab>(initialSubTab);
   const [refreshingRates, setRefreshingRates] = useState(false);
   const [simAmountStr, setSimAmountStr] = useState(() =>
-    String(freeSurplusThisMonth > 100 ? Math.round(freeSurplusThisMonth) : 1000)
+    !hideValues && freeSurplusThisMonth > 100 ? String(Math.round(freeSurplusThisMonth)) : '1000'
   );
   const [simDays, setSimDays] = useState(180);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [name, setName] = useState('');
-  const [institution, setInstitution] = useState('C6 Bank');
+  const [institution, setInstitution] = useState('');
   const [type, setType] = useState<InvestmentType>('cdb_liquidez');
   const [amountStr, setAmountStr] = useState('');
-  const [rateLabel, setRateLabel] = useState('101,5% CDI');
+  const [rateLabel, setRateLabel] = useState('');
   const [liquidity, setLiquidity] = useState<LiquidityTier>('imediata_d0');
   const [isTaxFree, setIsTaxFree] = useState(false);
 
@@ -82,16 +82,20 @@ export function InvestmentsView({
   const [editInvMode, setEditInvMode] = useState<'deposit' | 'balance'>('deposit');
   const [editCurrentValStr, setEditCurrentValStr] = useState('');
   const [invError, setInvError] = useState<string | null>(null);
+  const [editInvError, setEditInvError] = useState<string | null>(null);
+  const [savingInv, setSavingInv] = useState(false);
 
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
 
   useEffect(() => {
-    if (freeSurplusThisMonth > 100) {
+    if (hideValues) {
+      setSimAmountStr('1000');
+    } else if (freeSurplusThisMonth > 100) {
       setSimAmountStr(String(Math.round(freeSurplusThisMonth)));
     }
-  }, [freeSurplusThisMonth]);
+  }, [freeSurplusThisMonth, hideValues]);
 
   const totalCurrent = investments.reduce((s, i) => s + i.currentValue, 0);
   const totalInvested = investments.reduce((s, i) => s + i.amountInvested, 0);
@@ -122,6 +126,7 @@ export function InvestmentsView({
 
   async function handleSaveInvestment(e: React.FormEvent) {
     e.preventDefault();
+    if (savingInv) return;
     setInvError(null);
     const val = parseBRLInput(amountStr);
     if (!name.trim() || !Number.isFinite(val) || val <= 0) {
@@ -129,10 +134,11 @@ export function InvestmentsView({
       return;
     }
 
+    setSavingInv(true);
     const ok = await onAddInvestment({
       id: createId('inv'),
       name: name.trim(),
-      institution: institution.trim() || 'Banco',
+      institution: institution.trim() || 'Instituição',
       type,
       amountInvested: val,
       currentValue: val,
@@ -141,9 +147,12 @@ export function InvestmentsView({
       liquidity,
       startDate: getTodayISO(),
     });
+    setSavingInv(false);
 
     if (ok) {
       setName('');
+      setInstitution('');
+      setRateLabel('');
       setAmountStr('');
       setShowAddForm(false);
       setSubTab('portfolio');
@@ -153,8 +162,17 @@ export function InvestmentsView({
   }
 
   async function handleSaveCurrentValue(inv: InvestmentItem) {
+    if (savingInv) return;
+    setEditInvError(null);
     const val = parseBRLInput(editCurrentValStr);
-    if (!Number.isFinite(val) || val < 0) return;
+    if (!Number.isFinite(val) || (editInvMode === 'deposit' ? val <= 0 : val < 0)) {
+      setEditInvError(
+        editInvMode === 'deposit'
+          ? 'Informe um valor de aporte maior que zero.'
+          : 'Informe um saldo válido (zero ou maior).'
+      );
+      return;
+    }
     const patch =
       editInvMode === 'deposit'
         ? {
@@ -162,8 +180,14 @@ export function InvestmentsView({
             currentValue: Number((inv.currentValue + val).toFixed(2)),
           }
         : { currentValue: val };
+    setSavingInv(true);
     const ok = await onUpdateInvestment(inv.id, patch);
-    if (ok) setEditingInvId(null);
+    setSavingInv(false);
+    if (ok) {
+      setEditingInvId(null);
+    } else {
+      setEditInvError('Não foi possível salvar. Tente novamente.');
+    }
   }
 
   return (
@@ -400,13 +424,13 @@ export function InvestmentsView({
                 />
               </div>
               <div className="mt-2.5 flex flex-wrap gap-2">
-                {freeSurplusThisMonth > 100 && (
+                {!hideValues && freeSurplusThisMonth > 100 && (
                   <button
                     type="button"
                     onClick={() => setSimAmountStr(String(Math.round(freeSurplusThisMonth)))}
                     className="h-11 rounded-full bg-mint/15 px-3.5 text-xs font-bold text-mint"
                   >
-                    Sobra ({formatBRL(Math.round(freeSurplusThisMonth), hideValues)})
+                    Sobra ({formatBRL(Math.round(freeSurplusThisMonth))})
                   </button>
                 )}
                 {[500, 1000, 5000].map((v) => (
@@ -647,9 +671,10 @@ export function InvestmentsView({
 
               <button
                 type="submit"
-                className="h-11 w-full rounded-full bg-mint text-xs font-bold text-obsidian"
+                disabled={savingInv}
+                className="h-11 w-full rounded-full bg-mint text-xs font-bold text-obsidian disabled:opacity-60"
               >
-                Adicionar à carteira
+                {savingInv ? 'Salvando...' : 'Adicionar à carteira'}
               </button>
             </form>
           )}
@@ -669,32 +694,36 @@ export function InvestmentsView({
                 const isEditing = editingInvId === inv.id;
 
                 return (
-                  <div key={inv.id} className="p-4">
+                  <div key={inv.id} className="space-y-2.5 p-4">
+                    {/* Linha 1: Nome + Saldo (sem espremer no celular) */}
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="min-w-0 truncate text-[15px] font-bold text-ink">{inv.name}</p>
+                      <span className="font-mono-num shrink-0 whitespace-nowrap text-[15px] font-bold text-mint">
+                        {formatBRL(inv.currentValue, hideValues)}
+                      </span>
+                    </div>
+
+                    {/* Linha 2: Detalhes + Ações limpas */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate text-sm font-bold text-ink">{inv.name}</p>
-                          <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
-                            {liq.short}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-ink-secondary">
-                          {inv.institution} • {inv.rateLabel} {inv.isTaxFree ? '• Isento IR' : ''}
-                        </p>
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
+                        <span className="truncate">
+                          {inv.institution} • {inv.rateLabel}
+                        </span>
+                        <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
+                          {liq.short}
+                        </span>
                       </div>
 
-                      <div className="flex items-center gap-0.5">
-                        <span className="font-mono-num mr-1 text-sm font-bold text-mint">
-                          {formatBRL(inv.currentValue, hideValues)}
-                        </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => {
+                            setEditInvError(null);
                             setEditingInvId(inv.id);
                             setEditInvMode('deposit');
                             setEditCurrentValStr('');
                           }}
-                          className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-ink"
+                          className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary hover:text-ink"
                           aria-label={`Aportar ou atualizar ${inv.name}`}
                         >
                           <Pencil className="h-3.5 w-3.5" />
@@ -702,7 +731,7 @@ export function InvestmentsView({
                         <button
                           type="button"
                           onClick={() => onDeleteInvestment(inv.id)}
-                          className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-coral"
+                          className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-muted hover:text-coral"
                           aria-label={`Excluir ${inv.name}`}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -716,12 +745,18 @@ export function InvestmentsView({
                           e.preventDefault();
                           handleSaveCurrentValue(inv);
                         }}
-                        className="mt-3 space-y-2"
+                        className="mt-2 space-y-2 border-t border-hairline pt-3"
                       >
+                        {editInvError && (
+                          <p role="alert" className="text-xs font-semibold text-coral">
+                            {editInvError}
+                          </p>
+                        )}
                         <div className="grid grid-cols-2 gap-1 rounded-full border border-hairline bg-obsidian p-1">
                           <button
                             type="button"
                             onClick={() => {
+                              setEditInvError(null);
                               setEditInvMode('deposit');
                               setEditCurrentValStr('');
                             }}
@@ -736,6 +771,7 @@ export function InvestmentsView({
                           <button
                             type="button"
                             onClick={() => {
+                              setEditInvError(null);
                               setEditInvMode('balance');
                               setEditCurrentValStr(String(inv.currentValue).replace('.', ','));
                             }}
@@ -758,24 +794,27 @@ export function InvestmentsView({
                                 : 'Novo saldo atualizado (R$)'
                             }
                             placeholder={
-                              editInvMode === 'deposit' ? 'Valor do aporte (R$)' : 'Saldo atual (R$)'
+                              editInvMode === 'deposit'
+                                ? 'Valor do aporte (R$)'
+                                : 'Saldo atual (R$)'
                             }
                             value={editCurrentValStr}
                             onChange={(e) => setEditCurrentValStr(e.target.value)}
-                            className="font-mono-num h-11 flex-1 rounded-xl border border-mint/50 bg-obsidian px-3 text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                            className="font-mono-num h-11 min-w-0 flex-1 rounded-xl border border-mint/50 bg-obsidian px-3 text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
                             autoFocus
                           />
                           <button
                             type="button"
                             onClick={() => setEditingInvId(null)}
-                            className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary"
                             aria-label="Cancelar"
                           >
                             <X className="h-4 w-4" />
                           </button>
                           <button
                             type="submit"
-                            className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
+                            disabled={savingInv}
+                            className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian disabled:opacity-60"
                           >
                             <Check className="h-4 w-4" />
                             Salvar

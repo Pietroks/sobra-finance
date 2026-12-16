@@ -12,7 +12,7 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
-import { createId, getMonthKey } from '../lib/format';
+import { createId, formatMonthLabel, getMonthKey } from '../lib/format';
 import { computeMonthlySummary, getMonthTransactions } from '../lib/financeMath';
 import { fetchMarketRates } from '../lib/bcbRates';
 import { MonthSelector } from './MonthSelector';
@@ -67,6 +67,8 @@ export function FinanceApp() {
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [hideValues, setHideValues] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [infoToast, setInfoToast] = useState<{ text: string; targetMonth?: string } | null>(null);
+  const [busyPayIds, setBusyPayIds] = useState<Set<string>>(() => new Set());
   const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -81,6 +83,11 @@ export function FinanceApp() {
   function notifyError(message: string) {
     setErrorToast(message);
     setTimeout(() => setErrorToast((curr) => (curr === message ? null : curr)), 5000);
+  }
+
+  function notifyInfo(text: string, targetMonth?: string) {
+    setInfoToast({ text, targetMonth });
+    setTimeout(() => setInfoToast((curr) => (curr?.text === text ? null : curr)), 7000);
   }
 
   function scheduleUndoableDelete(entry: PendingUndo) {
@@ -246,6 +253,22 @@ export function FinanceApp() {
             }
           : prev
       );
+
+      // Se salvou parcelas ou lançamento em outro mês (ex: mês que vem), avisa com atalho 1-toque!
+      const savedTxs = (data.transactions ?? []) as Transaction[];
+      if (savedTxs.length > 0) {
+        const months = Array.from(new Set(savedTxs.map((t) => t.monthKey))).sort();
+        const firstMonth = months[0];
+        if (savedTxs.length > 1 && savedTxs[0].frequency === 'installment') {
+          const lastMonth = months[months.length - 1];
+          notifyInfo(
+            `${savedTxs.length} parcelas salvas (${formatMonthLabel(firstMonth)} → ${formatMonthLabel(lastMonth)})`,
+            firstMonth !== monthKey ? firstMonth : undefined
+          );
+        } else if (firstMonth && firstMonth !== monthKey) {
+          notifyInfo(`Lançamento salvo em ${formatMonthLabel(firstMonth)}`, firstMonth);
+        }
+      }
       return true;
     } catch {
       notifyError('Não foi possível salvar o lançamento.');
@@ -282,10 +305,17 @@ export function FinanceApp() {
   }
 
   async function handleTogglePaid(txId: string) {
+    if (busyPayIds.has(txId)) return;
     const target = state?.transactions.find((t) => t.id === txId);
     if (!target) return;
+    setBusyPayIds((prev) => new Set(prev).add(txId));
     const nextPaid = !target.isPaid;
     const ok = await handleUpdateTransaction(txId, { isPaid: nextPaid });
+    setBusyPayIds((prev) => {
+      const next = new Set(prev);
+      next.delete(txId);
+      return next;
+    });
     if (ok && nextPaid && target.isMandatory) {
       scheduleUndoableDelete({
         label: `"${target.title}" marcada como paga`,
@@ -297,8 +327,10 @@ export function FinanceApp() {
     }
   }
 
-  // Marca uma conta fixa ativa diretamente como paga na Home em 1 toque (com Desfazer)
+  // Marca uma conta fixa ativa diretamente como paga na Home em 1 toque (com Desfazer + anti-duplo-toque)
   async function handlePayRecurringBill(bill: RecurringBill) {
+    if (busyPayIds.has(bill.id)) return;
+    setBusyPayIds((prev) => new Set(prev).add(bill.id));
     const dayStr = String(Math.min(bill.dayOfMonth, 28)).padStart(2, '0');
     const tx: Transaction = {
       id: createId('tx'),
@@ -341,6 +373,12 @@ export function FinanceApp() {
       });
     } catch {
       notifyError('Não foi possível marcar a conta como paga.');
+    } finally {
+      setBusyPayIds((prev) => {
+        const next = new Set(prev);
+        next.delete(bill.id);
+        return next;
+      });
     }
   }
 
@@ -607,7 +645,30 @@ export function FinanceApp() {
         </div>
       )}
 
-      <main className="mx-auto max-w-md px-5 pt-5">
+      {infoToast && (
+        <div
+          role="status"
+          className="mx-auto mt-3 flex max-w-md items-center justify-between gap-2 px-4"
+        >
+          <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-mint/35 bg-mint/10 px-3.5 py-2.5 text-xs font-semibold text-mint">
+            <span className="min-w-0">{infoToast.text}</span>
+            {infoToast.targetMonth && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (infoToast.targetMonth) setMonthKey(infoToast.targetMonth);
+                  setInfoToast(null);
+                }}
+                className="h-9 shrink-0 whitespace-nowrap rounded-full bg-mint px-3 text-[11px] font-bold text-obsidian"
+              >
+                Ver {formatMonthLabel(infoToast.targetMonth)}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto max-w-md px-4 pt-4">
         {activeTab === 'home' && (
           <HomeView
             state={state}
@@ -616,6 +677,7 @@ export function FinanceApp() {
             existingRuleIdsInMonth={existingRuleIdsInMonth}
             isCurrentMonth={monthKey === getMonthKey()}
             hideValues={hideValues}
+            busyPayIds={busyPayIds}
             onGoToCurrentMonth={() => setMonthKey(getMonthKey())}
             onReconcileTodayBalance={handleReconcileTodayBalance}
             onTogglePaid={handleTogglePaid}
@@ -693,6 +755,7 @@ export function FinanceApp() {
             ) : (
               <BillsView
                 bills={state.recurringBills}
+                allTransactions={state.transactions}
                 monthKey={monthKey}
                 existingRuleIdsInMonth={existingRuleIdsInMonth}
                 hideValues={hideValues}
@@ -700,6 +763,10 @@ export function FinanceApp() {
                 onUpdateBill={handleUpdateBill}
                 onToggleBillActive={handleToggleBillActive}
                 onDeleteBill={handleDeleteBill}
+                onJumpToMonth={(targetMonth) => {
+                  setMonthKey(targetMonth);
+                  setMovementsSubTab('transactions');
+                }}
               />
             )}
           </div>

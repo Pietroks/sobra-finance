@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Search, Trash2, Upload } from 'lucide-react';
+import { Check, ChevronRight, Search, Trash2, Upload } from 'lucide-react';
 import { Transaction } from '../types/finance';
 import { CATEGORY_META, formatBRL, formatShortDate } from '../lib/format';
 import { parseC6Csv } from '../lib/csvC6';
@@ -219,7 +219,7 @@ export function TransactionsView({
                   <button
                     type="button"
                     onClick={() => onEdit(tx)}
-                    className="min-w-0 text-left"
+                    className="min-w-0 flex-1 text-left"
                     title="Toque para editar"
                   >
                     <div className="flex items-center gap-1.5">
@@ -230,8 +230,9 @@ export function TransactionsView({
                           title="Obrigatória"
                         />
                       )}
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
                     </div>
-                    <p className="mt-0.5 text-[11px] text-ink-secondary">
+                    <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
                       {cat.label} • {formatShortDate(tx.date)} •{' '}
                       {tx.kind === 'income'
                         ? tx.isPaid
@@ -244,9 +245,9 @@ export function TransactionsView({
                   </button>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <span
-                    className={`font-mono-num text-sm font-semibold ${
+                    className={`font-mono-num whitespace-nowrap text-sm font-semibold ${
                       tx.kind === 'income' ? 'text-mint' : 'text-ink'
                     }`}
                   >

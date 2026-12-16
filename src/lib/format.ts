@@ -48,11 +48,13 @@ export function getTodayISO(): string {
 export function formatMonthLabel(monthKey: string): string {
   const [y, m] = monthKey.split('-').map(Number);
   const date = new Date(y, (m || 1) - 1, 1);
-  const label = new Intl.DateTimeFormat('pt-BR', {
-    month: 'long',
-    year: 'numeric',
-  }).format(date);
-  return label.charAt(0).toUpperCase() + label.slice(1);
+  const shortMonth = new Intl.DateTimeFormat('pt-BR', {
+    month: 'short',
+  })
+    .format(date)
+    .replace('.', '');
+  const cap = shortMonth.charAt(0).toUpperCase() + shortMonth.slice(1);
+  return `${cap} ${y}`;
 }
 
 export function shiftMonth(monthKey: string, delta: number): string {

@@ -24,19 +24,19 @@ export function MonthSelector({
 
   return (
     <header className="sticky top-0 z-30 border-b border-hairline bg-obsidian/95 backdrop-blur-md safe-top">
-      <div className="mx-auto flex max-w-md items-center justify-between gap-2 px-5 py-2.5">
-        <div className="flex items-center gap-2.5">
+      <div className="mx-auto flex max-w-md items-center justify-between gap-2 px-4 py-2.5">
+        <div className="flex shrink-0 items-center gap-2">
           <SobraMark className="h-8 w-8 shrink-0" />
-          <span className="text-[19px] font-extrabold tracking-tight text-ink">sobra</span>
+          <span className="text-[18px] font-extrabold tracking-tight text-ink">sobra</span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           {!hideMonthPicker && (
             <div className="flex items-center rounded-full border border-hairline bg-surface px-0.5">
               <button
                 type="button"
                 onClick={() => onChangeMonth(shiftMonth(monthKey, -1))}
-                className="flex h-11 w-10 items-center justify-center rounded-full text-ink-secondary transition hover:bg-surface-elevated hover:text-ink active:scale-95"
+                className="flex h-11 w-9 items-center justify-center rounded-full text-ink-secondary transition hover:bg-surface-elevated hover:text-ink active:scale-95"
                 aria-label="Mês anterior"
               >
                 <ChevronLeft className="h-4 w-4" />
@@ -45,19 +45,19 @@ export function MonthSelector({
                 type="button"
                 onClick={() => !isCurrentMonth && onChangeMonth(currentMonthKey)}
                 title={isCurrentMonth ? 'Mês atual' : 'Voltar para o mês atual'}
-                className="min-w-[104px] px-1 text-center text-xs font-semibold text-ink"
+                className="min-w-[78px] whitespace-nowrap px-1 text-center text-xs font-semibold text-ink"
               >
                 {formatMonthLabel(monthKey)}
                 {!isCurrentMonth && (
                   <span className="block text-[9px] font-bold uppercase tracking-wider text-mint">
-                    Voltar p/ hoje
+                    Hoje
                   </span>
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => onChangeMonth(shiftMonth(monthKey, 1))}
-                className="flex h-11 w-10 items-center justify-center rounded-full text-ink-secondary transition hover:bg-surface-elevated hover:text-ink active:scale-95"
+                className="flex h-11 w-9 items-center justify-center rounded-full text-ink-secondary transition hover:bg-surface-elevated hover:text-ink active:scale-95"
                 aria-label="Próximo mês"
               >
                 <ChevronRight className="h-4 w-4" />
