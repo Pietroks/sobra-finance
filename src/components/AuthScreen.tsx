@@ -197,7 +197,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </div>
 
         <p className="text-center text-[11px] text-slate-500">
-          Backend próprio em Next.js + SQLite (Prisma). Seus dados ficam salvos só no seu banco.
+          Backend próprio em Next.js + PostgreSQL (Neon). Seus dados ficam salvos só no seu banco.
         </p>
       </div>
     </div>
