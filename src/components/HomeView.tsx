@@ -183,44 +183,50 @@ export function HomeView({
                 {balanceError}
               </p>
             )}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setBalanceIsNegative((v) => !v)}
-                aria-label={balanceIsNegative ? 'Mudar para saldo positivo' : 'Mudar para saldo negativo'}
-                className={`font-mono-num flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-base font-bold transition ${
-                  balanceIsNegative
-                    ? 'border-coral/50 bg-coral/15 text-coral'
-                    : 'border-hairline bg-surface-elevated text-ink-secondary hover:text-ink'
-                }`}
-              >
-                {balanceIsNegative ? '−' : '+'}
-              </button>
-              <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
-                <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
-                <input
-                  id="home-reconcile-balance"
-                  type="text"
-                  inputMode="numeric"
-                  value={balanceInput}
-                  onChange={(e) => setBalanceInput(formatCurrencyMask(e.target.value))}
-                  placeholder="0,00"
-                  className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
-                />
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBalanceIsNegative((v) => !v)}
+                  aria-label={
+                    balanceIsNegative ? 'Mudar para saldo positivo' : 'Mudar para saldo negativo'
+                  }
+                  className={`font-mono-num flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-base font-bold transition ${
+                    balanceIsNegative
+                      ? 'border-coral/50 bg-coral/15 text-coral'
+                      : 'border-hairline bg-surface-elevated text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  {balanceIsNegative ? '−' : '+'}
+                </button>
+                <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                  <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
+                  <input
+                    id="home-reconcile-balance"
+                    type="text"
+                    inputMode="numeric"
+                    value={balanceInput}
+                    onChange={(e) => setBalanceInput(formatCurrencyMask(e.target.value))}
+                    placeholder="0,00"
+                    className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                  />
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setEditingBalance(false)}
-                className="h-11 shrink-0 rounded-xl border border-hairline bg-surface-elevated px-2.5 text-xs font-semibold text-ink-secondary"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="h-11 shrink-0 rounded-xl bg-mint px-3.5 text-xs font-bold text-obsidian"
-              >
-                Salvar
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingBalance(false)}
+                  className="h-11 rounded-xl border border-hairline bg-surface-elevated text-xs font-semibold text-ink-secondary"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="h-11 rounded-xl bg-mint text-xs font-bold text-obsidian"
+                >
+                  Salvar saldo
+                </button>
+              </div>
             </div>
           </form>
         )}

@@ -839,12 +839,12 @@ export function FinanceApp() {
         aria-label="Navegação principal"
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-hairline bg-obsidian/95 backdrop-blur-md safe-bottom"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5 items-center px-2 pt-2">
+        <div className="mx-auto grid max-w-md grid-cols-5 items-center px-1 pt-2">
           <button
             type="button"
             aria-current={activeTab === 'home' ? 'page' : undefined}
             onClick={() => setActiveTab('home')}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 whitespace-nowrap text-[10px] font-semibold transition sm:text-[11px] ${
               activeTab === 'home' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
@@ -864,7 +864,7 @@ export function FinanceApp() {
               setTxFilter('all');
               setActiveTab('movements');
             }}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 whitespace-nowrap text-[10px] font-semibold transition sm:text-[11px] ${
               activeTab === 'movements' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
@@ -901,7 +901,7 @@ export function FinanceApp() {
               setInvestSubTab('suggestions');
               setActiveTab('investments');
             }}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 whitespace-nowrap text-[10px] font-semibold transition sm:text-[11px] ${
               activeTab === 'investments' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >
@@ -922,7 +922,7 @@ export function FinanceApp() {
             type="button"
             aria-current={activeTab === 'settings' ? 'page' : undefined}
             onClick={() => setActiveTab('settings')}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 whitespace-nowrap text-[10px] font-semibold transition sm:text-[11px] ${
               activeTab === 'settings' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
           >

@@ -247,7 +247,7 @@ export function InvestmentsView({
             type="button"
             disabled={refreshingRates}
             onClick={handleRefreshClick}
-            className="flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink disabled:opacity-60"
+            className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink disabled:opacity-60"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 text-mint ${refreshingRates ? 'animate-spin' : ''}`}
@@ -491,7 +491,7 @@ export function InvestmentsView({
                     type="button"
                     aria-pressed={simDays === h.days}
                     onClick={() => setSimDays(h.days)}
-                    className={`h-11 rounded-full text-xs font-bold transition ${
+                    className={`h-11 whitespace-nowrap rounded-full px-1 text-[11px] font-bold transition sm:text-xs ${
                       simDays === h.days
                         ? 'bg-mint text-obsidian'
                         : 'border border-hairline bg-obsidian text-ink-secondary'
@@ -530,11 +530,11 @@ export function InvestmentsView({
                     </p>
                   </div>
 
-                  <div className="text-right">
-                    <p className="font-mono-num text-sm font-bold text-mint">
+                  <div className="shrink-0 text-right">
+                    <p className="font-mono-num whitespace-nowrap text-sm font-bold text-mint">
                       +{formatBRL(row.netProfit, hideValues)}
                     </p>
-                    <p className="font-mono-num text-[11px] text-ink-secondary">
+                    <p className="font-mono-num whitespace-nowrap text-[11px] text-ink-secondary">
                       {formatBRL(row.netAmount, hideValues)}
                     </p>
                   </div>

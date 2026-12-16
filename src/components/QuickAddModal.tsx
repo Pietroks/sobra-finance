@@ -458,7 +458,7 @@ export function QuickAddModal({
                 {(kind === 'expense'
                   ? ([
                       ['daily', 'Avulso'],
-                      ['recurring', 'Fixo mensal'],
+                      ['recurring', 'Fixo'],
                       ['installment', 'Parcelado'],
                     ] as const)
                   : ([
@@ -476,7 +476,7 @@ export function QuickAddModal({
                         setIsMandatory(true);
                       }
                     }}
-                    className={`h-11 rounded-xl text-xs font-semibold transition ${
+                    className={`h-11 whitespace-nowrap rounded-xl px-2 text-xs font-semibold transition ${
                       frequency === key
                         ? 'bg-ink text-obsidian'
                         : 'border border-hairline bg-obsidian text-ink-secondary'
@@ -537,13 +537,17 @@ export function QuickAddModal({
           <button
             type="button"
             onClick={() => setShowAdvanced((v) => !v)}
-            className="flex h-11 w-full items-center justify-between rounded-xl border border-hairline bg-obsidian px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
+            className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-hairline bg-obsidian px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
           >
-            <span>
-              Status e prioridade ({isMandatory ? 'Obrigatória' : 'Livre'} •{' '}
+            <span className="truncate">
+              Status ({isMandatory ? 'Obrigatória' : 'Livre'} •{' '}
               {isPaid ? (kind === 'income' ? 'Recebido' : 'Pago') : 'Pendente'})
             </span>
-            {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            {showAdvanced ? (
+              <ChevronUp className="h-4 w-4 shrink-0" />
+            ) : (
+              <ChevronDown className="h-4 w-4 shrink-0" />
+            )}
           </button>
 
           {showAdvanced && (

@@ -63,19 +63,19 @@ export function SettingsView({
 
       <section className="rounded-2xl border border-hairline bg-surface p-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-mint">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-mint">
               <UserCheck className="h-5 w-5" />
             </div>
-            <div>
-              <p className="text-sm font-bold text-ink">{user.name}</p>
-              <p className="text-xs text-ink-secondary">{user.email}</p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-ink">{user.name}</p>
+              <p className="truncate text-xs text-ink-secondary">{user.email}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onLogout}
-            className="flex h-11 items-center gap-1.5 rounded-full border border-coral/30 bg-coral/10 px-4 text-xs font-bold text-coral hover:bg-coral/20"
+            className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-coral/30 bg-coral/10 px-4 text-xs font-bold text-coral hover:bg-coral/20"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sair
