@@ -109,7 +109,7 @@ export function QuickAddModal({
           kind,
           category,
           dayOfMonth,
-          isMandatory: kind === 'expense' ? true : false,
+          isMandatory: kind === 'expense',
           active: true,
         };
       }
@@ -138,29 +138,36 @@ export function QuickAddModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center">
-      <div className="w-full max-w-lg rounded-t-3xl border border-slate-800 bg-[#101726] p-5 pb-7 shadow-2xl sm:rounded-3xl safe-bottom">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="quick-add-title"
+    >
+      <div className="w-full max-w-md rounded-t-3xl border border-[#1F2430] bg-[#0D0F14] p-5 pb-7 shadow-2xl sm:rounded-3xl safe-bottom">
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-bold text-white">Novo Lançamento</h2>
+          <h2 id="quick-add-title" className="text-base font-bold text-[#F8FAFC]">
+            Novo lançamento
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800/80 text-slate-300 hover:text-white"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#1F2430] bg-[#14171F] text-[#8A94A6] hover:text-[#F8FAFC]"
+            aria-label="Fechar"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Tipo */}
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-900 p-1">
+          <div className="grid grid-cols-2 gap-1.5 rounded-full border border-[#1F2430] bg-[#060709] p-1">
             <button
               type="button"
               onClick={() => handleKindSwitch('expense')}
-              className={`rounded-xl py-2.5 text-sm font-semibold transition ${
+              className={`h-10 rounded-full text-xs font-bold transition ${
                 kind === 'expense'
-                  ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#14171F] text-[#F8FAFC] ring-1 ring-[#1F2430]'
+                  : 'text-[#8A94A6] hover:text-[#F8FAFC]'
               }`}
             >
               Saída / Gasto
@@ -168,19 +175,18 @@ export function QuickAddModal({
             <button
               type="button"
               onClick={() => handleKindSwitch('income')}
-              className={`rounded-xl py-2.5 text-sm font-semibold transition ${
+              className={`h-10 rounded-full text-xs font-bold transition ${
                 kind === 'income'
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-[#2CE5A7] text-[#060709]'
+                  : 'text-[#8A94A6] hover:text-[#F8FAFC]'
               }`}
             >
-              Entrada / Receita
+              Entrada
             </button>
           </div>
 
-          {/* Valor */}
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-400">
+            <label className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A94A6]">
               {frequency === 'installment' ? 'Valor total da compra (R$)' : 'Valor (R$)'}
             </label>
             <input
@@ -191,37 +197,35 @@ export function QuickAddModal({
               onChange={(e) => setAmountStr(e.target.value)}
               required
               autoFocus
-              className="font-mono-num w-full rounded-2xl border border-slate-700/80 bg-slate-900/90 px-4 py-3 text-2xl font-bold text-white placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+              className="font-mono-num w-full rounded-2xl border border-[#1F2430] bg-[#060709] px-4 py-3 text-2xl font-bold text-[#F8FAFC] placeholder:text-[#5B6475] focus:border-[#2CE5A7] focus:outline-none"
             />
           </div>
 
-          {/* Descrição e Data */}
           <div className="grid grid-cols-3 gap-2.5">
             <div className="col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-400">Descrição</label>
+              <label className="mb-1 block text-[11px] font-medium text-[#8A94A6]">Descrição</label>
               <input
                 type="text"
-                placeholder={kind === 'expense' ? 'Ex: Mercado, Uber, Luz...' : 'Ex: Salário, Freela...'}
+                placeholder={kind === 'expense' ? 'Ex: Mercado, Uber, Luz...' : 'Ex: Salário, Pix...'}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
-                className="w-full rounded-xl border border-slate-700/80 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                className="h-11 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] placeholder:text-[#5B6475] focus:border-[#2CE5A7] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-400">Data</label>
+              <label className="mb-1 block text-[11px] font-medium text-[#8A94A6]">Data</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-xl border border-slate-700/80 bg-slate-900/90 px-2.5 py-2.5 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                className="h-11 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-2.5 text-xs text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
               />
             </div>
           </div>
 
-          {/* Categorias */}
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-400">Categoria</label>
+            <label className="mb-1.5 block text-[11px] font-medium text-[#8A94A6]">Categoria</label>
             <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
               {categories.map((cat) => {
                 const meta = CATEGORY_META[cat];
@@ -232,14 +236,19 @@ export function QuickAddModal({
                     type="button"
                     onClick={() => {
                       setCategory(cat);
-                      if (cat === 'moradia' || cat === 'cartao' || cat === 'contas' || cat === 'assinaturas') {
+                      if (
+                        cat === 'moradia' ||
+                        cat === 'cartao' ||
+                        cat === 'contas' ||
+                        cat === 'assinaturas'
+                      ) {
                         setIsMandatory(true);
                       }
                     }}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold transition ${
                       active
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'bg-slate-800/90 text-slate-300 hover:bg-slate-800'
+                        ? 'bg-[#2CE5A7] text-[#060709]'
+                        : 'border border-[#1F2430] bg-[#14171F] text-[#8A94A6] hover:text-[#F8FAFC]'
                     }`}
                   >
                     {meta.label}
@@ -249,16 +258,17 @@ export function QuickAddModal({
             </div>
           </div>
 
-          {/* Frequência */}
           {kind === 'expense' && (
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-400">Tipo de gasto</label>
+              <label className="mb-1.5 block text-[11px] font-medium text-[#8A94A6]">
+                Frequência
+              </label>
               <div className="grid grid-cols-4 gap-1.5">
                 {(
                   [
                     ['daily', 'Diário'],
                     ['monthly', 'Mensal'],
-                    ['recurring', 'Recorrente'],
+                    ['recurring', 'Fixo'],
                     ['installment', 'Parcelado'],
                   ] as const
                 ).map(([key, label]) => (
@@ -269,10 +279,10 @@ export function QuickAddModal({
                       setFrequency(key);
                       if (key === 'recurring' || key === 'installment') setIsMandatory(true);
                     }}
-                    className={`rounded-xl py-2 text-xs font-semibold transition ${
+                    className={`h-10 rounded-xl text-xs font-semibold transition ${
                       frequency === key
-                        ? 'bg-slate-100 text-slate-950'
-                        : 'bg-slate-900 text-slate-400 ring-1 ring-slate-800'
+                        ? 'bg-[#F8FAFC] text-[#060709]'
+                        : 'border border-[#1F2430] bg-[#060709] text-[#8A94A6]'
                     }`}
                   >
                     {label}
@@ -283,45 +293,44 @@ export function QuickAddModal({
           )}
 
           {kind === 'expense' && frequency === 'installment' && (
-            <div className="flex items-center justify-between rounded-xl bg-slate-900/90 px-3.5 py-2.5 ring-1 ring-slate-800">
-              <span className="text-xs font-medium text-slate-300">Número de parcelas</span>
+            <div className="flex items-center justify-between rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 py-2.5">
+              <span className="text-xs font-medium text-[#8A94A6]">Número de parcelas</span>
               <input
                 type="number"
                 min={2}
                 max={36}
                 value={installments}
                 onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
-                className="font-mono-num w-16 rounded-lg bg-slate-800 px-2 py-1 text-center text-sm font-bold text-white"
+                className="font-mono-num h-9 w-16 rounded-lg border border-[#1F2430] bg-[#14171F] text-center text-sm font-bold text-[#F8FAFC]"
               />
             </div>
           )}
 
-          {/* Flags: Obrigatório e Pago */}
           <div className="grid grid-cols-2 gap-2.5">
             {kind === 'expense' && (
               <button
                 type="button"
                 onClick={() => setIsMandatory((v) => !v)}
-                className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
                   isMandatory
-                    ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                    : 'bg-slate-900 text-slate-400 ring-1 ring-slate-800'
+                    ? 'border-[#F5B942]/40 bg-[#F5B942]/10 text-[#F5B942]'
+                    : 'border-[#1F2430] bg-[#060709] text-[#8A94A6]'
                 }`}
               >
                 <ShieldAlert className="h-4 w-4" />
-                {isMandatory ? 'Conta obrigatória' : 'Gasto livre'}
+                {isMandatory ? 'Obrigatória' : 'Gasto livre'}
               </button>
             )}
 
             <button
               type="button"
               onClick={() => setIsPaid((v) => !v)}
-              className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+              className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
                 kind === 'income' ? 'col-span-2' : ''
               } ${
                 isPaid
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40'
-                  : 'bg-slate-900 text-slate-400 ring-1 ring-slate-800'
+                  ? 'border-[#2CE5A7]/40 bg-[#2CE5A7]/10 text-[#2CE5A7]'
+                  : 'border-[#1F2430] bg-[#060709] text-[#8A94A6]'
               }`}
             >
               <CheckCircle2 className="h-4 w-4" />
@@ -330,17 +339,17 @@ export function QuickAddModal({
           </div>
 
           {frequency === 'recurring' && (
-            <div className="flex items-center gap-2 rounded-xl bg-sky-500/10 px-3 py-2 text-[11px] text-sky-300">
-              <Repeat className="h-3.5 w-3.5 shrink-0" />
-              Será salvo nas suas contas recorrentes para aparecer automaticamente todo mês.
+            <div className="flex items-center gap-2 rounded-xl border border-[#1F2430] bg-[#14171F] px-3 py-2 text-[11px] text-[#8A94A6]">
+              <Repeat className="h-3.5 w-3.5 shrink-0 text-[#F5B942]" />
+              Entra nas suas contas fixas para descontar da sobra todo mês.
             </div>
           )}
 
           <button
             type="submit"
-            className="w-full rounded-2xl bg-emerald-500 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.99]"
+            className="h-12 w-full rounded-full bg-[#2CE5A7] text-sm font-bold text-[#060709] transition hover:brightness-105 active:scale-[0.99]"
           >
-            Salvar Lançamento
+            Salvar lançamento
           </button>
         </form>
       </div>

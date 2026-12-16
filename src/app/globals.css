@@ -1,16 +1,44 @@
 @import "tailwindcss";
 
+@theme {
+  --color-obsidian: #060709;
+  --color-surface: #0d0f14;
+  --color-surface-elevated: #14171f;
+  --color-hairline: #1f2430;
+  --color-ink: #f8fafc;
+  --color-ink-secondary: #8a94a6;
+  --color-ink-muted: #5b6475;
+  --color-mint: #2ce5a7;
+  --color-amber-bill: #f5b942;
+  --color-coral: #f26d6d;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
+    --bg-canvas: #060709;
+    --bg-surface: #0d0f14;
+    --bg-elevated: #14171f;
+    --border-hairline: #1f2430;
+    --accent-mint: #2ce5a7;
+    --accent-amber: #f5b942;
+    --accent-coral: #f26d6d;
   }
 
   body {
     margin: 0;
-    background-color: #090d16;
-    color: #f1f5f9;
+    background-color: var(--bg-canvas);
+    color: #f8fafc;
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--accent-mint);
+    outline-offset: 2px;
   }
 }
 
@@ -33,4 +61,13 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 120ms !important;
+  }
 }

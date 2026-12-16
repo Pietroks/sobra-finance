@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarClock, Plus, Repeat, Trash2, CheckCheck } from 'lucide-react';
+import { Plus, Trash2, CheckCheck } from 'lucide-react';
 import { ExpenseCategory, RecurringBill } from '../types/finance';
 import { CATEGORY_META, createId, formatBRL } from '../lib/format';
 
@@ -69,35 +69,32 @@ export function BillsView({
   }
 
   return (
-    <div className="space-y-4 pb-28">
-      <div className="rounded-3xl border border-amber-500/25 bg-gradient-to-br from-[#231b11] via-[#121726] to-[#0f1625] p-5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarClock className="h-5 w-5 text-amber-400" />
-            <h2 className="text-base font-bold text-white">Contas Fixas & Obrigatórias</h2>
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#8A94A6]">
+              Total fixo obrigatório / mês
+            </span>
+            <p className="font-mono-num mt-1.5 text-3xl font-bold text-[#F5B942]">
+              {formatBRL(totalMonthlyMandatory)}
+            </p>
           </div>
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="flex items-center gap-1 rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
+            className="flex h-9 items-center gap-1 rounded-full bg-[#2CE5A7] px-3.5 text-xs font-bold text-[#060709]"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Adicionar
+            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+            Fixa
           </button>
         </div>
-
-        <p className="mt-2 text-xs text-slate-400">
-          Total fixo mensal que já é descontado automaticamente do seu "Livre para Gastar":
-        </p>
-        <p className="font-mono-num mt-1 text-3xl font-extrabold text-amber-300">
-          {formatBRL(totalMonthlyMandatory)}
-        </p>
 
         {missingCount > 0 && (
           <button
             type="button"
             onClick={onMaterializeMonthBills}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500/15 py-2.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/30 hover:bg-emerald-500/20"
+            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#2CE5A7]/35 bg-[#2CE5A7]/10 text-xs font-bold text-[#2CE5A7] hover:bg-[#2CE5A7]/15"
           >
             <CheckCheck className="h-4 w-4" />
             Lançar {missingCount} conta{missingCount > 1 ? 's' : ''} pendente
@@ -109,16 +106,16 @@ export function BillsView({
       {showForm && (
         <form
           onSubmit={handleAdd}
-          className="space-y-3 rounded-3xl border border-slate-800 bg-[#101726] p-4"
+          className="space-y-3 rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4"
         >
-          <h3 className="text-sm font-bold text-white">Nova Conta Recorrente</h3>
+          <h3 className="text-sm font-bold text-[#F8FAFC]">Nova conta fixa</h3>
           <input
             type="text"
-            placeholder="Ex: Fatura C6, Aluguel, Academia, Luz..."
+            placeholder="Ex: Fatura C6, Aluguel, Internet..."
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
-            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+            className="h-11 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] placeholder:text-[#5B6475] focus:border-[#2CE5A7] focus:outline-none"
           />
           <div className="grid grid-cols-2 gap-2.5">
             <input
@@ -128,17 +125,17 @@ export function BillsView({
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
               required
-              className="font-mono-num rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+              className="font-mono-num h-11 rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] placeholder:text-[#5B6475] focus:border-[#2CE5A7] focus:outline-none"
             />
-            <div className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3">
-              <span className="text-xs text-slate-400">Dia:</span>
+            <div className="flex h-11 items-center gap-2 rounded-xl border border-[#1F2430] bg-[#060709] px-3">
+              <span className="text-xs text-[#8A94A6]">Dia:</span>
               <input
                 type="number"
                 min={1}
                 max={31}
                 value={dayOfMonth}
                 onChange={(e) => setDayOfMonth(Number(e.target.value) || 10)}
-                className="font-mono-num w-full bg-transparent py-2.5 text-sm text-white focus:outline-none"
+                className="font-mono-num w-full bg-transparent text-sm text-[#F8FAFC] focus:outline-none"
               />
             </div>
           </div>
@@ -149,8 +146,10 @@ export function BillsView({
                 key={c}
                 type="button"
                 onClick={() => setCategory(c)}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${
-                  category === c ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+                className={`h-8 shrink-0 rounded-full px-3 text-xs font-semibold ${
+                  category === c
+                    ? 'bg-[#F8FAFC] text-[#060709]'
+                    : 'border border-[#1F2430] bg-[#14171F] text-[#8A94A6]'
                 }`}
               >
                 {CATEGORY_META[c].label}
@@ -160,61 +159,59 @@ export function BillsView({
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-amber-400 py-2.5 text-xs font-bold text-slate-950"
+            className="h-11 w-full rounded-full bg-[#2CE5A7] text-xs font-bold text-[#060709]"
           >
-            Salvar Conta Fixa
+            Salvar conta fixa
           </button>
         </form>
       )}
 
-      {/* Lista de contas recorrentes */}
-      <div className="space-y-2.5">
+      <div className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
         {bills.map((bill) => {
           const cat = CATEGORY_META[bill.category];
           const inMonth = existingRuleIdsInMonth.has(bill.id);
           return (
             <div
               key={bill.id}
-              className={`flex items-center justify-between rounded-2xl border px-4 py-3.5 transition ${
-                bill.active
-                  ? 'border-slate-800 bg-[#101726]'
-                  : 'border-slate-900 bg-slate-950/60 opacity-55'
+              className={`flex items-center justify-between gap-2 px-4 py-3.5 transition ${
+                bill.active ? '' : 'opacity-45'
               }`}
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <Repeat className="h-3.5 w-3.5 text-amber-400" />
-                  <p className="truncate text-sm font-semibold text-white">{bill.title}</p>
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F5B942]" />
+                  <p className="truncate text-sm font-semibold text-[#F8FAFC]">{bill.title}</p>
                 </div>
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  {cat.label} • Todo dia {bill.dayOfMonth} •{' '}
+                <p className="mt-0.5 text-[11px] text-[#8A94A6]">
+                  {cat.label} • Dia {bill.dayOfMonth} •{' '}
                   {inMonth ? (
-                    <span className="text-emerald-400">No mês atual</span>
+                    <span className="text-[#2CE5A7]">No mês atual</span>
                   ) : (
-                    <span className="text-amber-300">Prevista no cálculo</span>
+                    <span className="text-[#F5B942]">Prevista</span>
                   )}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="font-mono-num text-sm font-bold text-white">
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="font-mono-num text-sm font-semibold text-[#F8FAFC]">
                   {formatBRL(bill.amount)}
                 </span>
                 <button
                   type="button"
                   onClick={() => onToggleBillActive(bill.id)}
-                  className={`rounded-lg px-2 py-1 text-[10px] font-bold ${
+                  className={`h-8 rounded-full px-2.5 text-[10px] font-bold ${
                     bill.active
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'border border-[#2CE5A7]/30 bg-[#2CE5A7]/10 text-[#2CE5A7]'
+                      : 'border border-[#1F2430] bg-[#14171F] text-[#8A94A6]'
                   }`}
                 >
-                  {bill.active ? 'Ativa' : 'Pausada'}
+                  {bill.active ? 'Ativa' : 'Pausa'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onDeleteBill(bill.id)}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
+                  className="flex h-9 w-9 items-center justify-center rounded-full text-[#5B6475] hover:bg-[#14171F] hover:text-[#F26D6D]"
+                  aria-label="Excluir conta fixa"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

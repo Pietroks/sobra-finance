@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { CheckCircle2, Circle, Trash2, Upload, Plus } from 'lucide-react';
+import { Check, Trash2, Upload, Plus } from 'lucide-react';
 import { Transaction } from '../types/finance';
 import { CATEGORY_META, formatBRL, formatShortDate } from '../lib/format';
 import { parseC6Csv } from '../lib/csvC6';
@@ -43,7 +43,7 @@ export function TransactionsView({
       const text = String(reader.result || '');
       const parsed = parseC6Csv(text);
       if (parsed.length === 0) {
-        setImportMsg('Não encontrei linhas válidas no CSV. Verifique se há colunas de data, descrição e valor.');
+        setImportMsg('Não encontrei linhas válidas no CSV. Verifique colunas de data, descrição e valor.');
       } else {
         onImportTransactions(parsed);
         setImportMsg(`${parsed.length} lançamentos importados do CSV!`);
@@ -55,14 +55,11 @@ export function TransactionsView({
   }
 
   return (
-    <div className="space-y-4 pb-28">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-white">Lançamentos do Mês</h2>
-          <p className="text-xs text-slate-400">
-            {transactions.length} registro{transactions.length === 1 ? '' : 's'} neste mês
-          </p>
-        </div>
+        <p className="text-xs font-medium text-[#8A94A6]">
+          {transactions.length} registro{transactions.length === 1 ? '' : 's'} neste mês
+        </p>
 
         <div className="flex items-center gap-2">
           <input
@@ -75,24 +72,24 @@ export function TransactionsView({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+            className="flex h-9 items-center gap-1.5 rounded-full border border-[#1F2430] bg-[#0D0F14] px-3 text-xs font-semibold text-[#F8FAFC] hover:bg-[#14171F]"
           >
-            <Upload className="h-3.5 w-3.5 text-sky-400" />
+            <Upload className="h-3.5 w-3.5 text-[#8A94A6]" />
             CSV C6
           </button>
           <button
             type="button"
             onClick={onOpenQuickAdd}
-            className="flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950"
+            className="flex h-9 items-center gap-1 rounded-full bg-[#2CE5A7] px-3.5 text-xs font-bold text-[#060709]"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             Novo
           </button>
         </div>
       </div>
 
       {importMsg && (
-        <div className="rounded-2xl bg-sky-500/15 px-3.5 py-2.5 text-xs font-medium text-sky-200 ring-1 ring-sky-500/30">
+        <div className="rounded-2xl border border-[#2CE5A7]/30 bg-[#2CE5A7]/10 px-3.5 py-2.5 text-xs font-medium text-[#2CE5A7]">
           {importMsg}
         </div>
       )}
@@ -102,8 +99,8 @@ export function TransactionsView({
         {(
           [
             ['all', 'Todos'],
-            ['mandatory', 'Obrigatórios'],
-            ['variable', 'Gastos Diários'],
+            ['mandatory', 'Obrigatórias'],
+            ['variable', 'Livres'],
             ['income', 'Entradas'],
             ['pending', 'Pendentes'],
           ] as const
@@ -112,10 +109,10 @@ export function TransactionsView({
             key={key}
             type="button"
             onClick={() => setFilter(key)}
-            className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`h-9 shrink-0 rounded-full px-3.5 text-xs font-semibold transition ${
               filter === key
-                ? 'bg-emerald-500 text-slate-950'
-                : 'bg-slate-900 text-slate-300 ring-1 ring-slate-800'
+                ? 'bg-[#F8FAFC] text-[#060709]'
+                : 'border border-[#1F2430] bg-[#0D0F14] text-[#8A94A6] hover:text-[#F8FAFC]'
             }`}
           >
             {label}
@@ -123,62 +120,54 @@ export function TransactionsView({
         ))}
       </div>
 
-      {/* Lista */}
+      {/* Lista agrupada */}
       {filtered.length === 0 ? (
-        <div className="rounded-3xl border border-slate-800 bg-[#101726] p-8 text-center">
-          <p className="text-sm font-semibold text-slate-300">Nenhum lançamento encontrado</p>
-          <p className="mt-1 text-xs text-slate-500">
-            Toque em "+ Novo" para registrar um gasto diário, mensalidade ou entrada.
+        <div className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-8 text-center">
+          <p className="text-sm font-semibold text-[#F8FAFC]">Nenhum lançamento encontrado</p>
+          <p className="mt-1 text-xs text-[#8A94A6]">
+            Toque no botão + na barra inferior para registrar um gasto ou entrada.
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
           {filtered.map((tx) => {
             const cat = CATEGORY_META[tx.category];
             return (
-              <div
-                key={tx.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-800/80 bg-[#101726] px-3.5 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
+              <div key={tx.id} className="flex items-center justify-between gap-2 px-3 py-3">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => onTogglePaid(tx.id)}
-                    className="shrink-0 text-slate-400 transition hover:text-emerald-400"
-                    title={tx.isPaid ? 'Marcar como pendente' : 'Marcar como pago'}
+                    className="flex h-11 w-11 -ml-1 shrink-0 items-center justify-center rounded-full transition hover:bg-[#14171F]"
+                    aria-label={tx.isPaid ? 'Marcar como pendente' : 'Marcar como pago'}
                   >
-                    {tx.isPaid ? (
-                      <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                    ) : (
-                      <Circle className="h-5 w-5" />
-                    )}
+                    <span
+                      className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${
+                        tx.isPaid
+                          ? 'border-[#2CE5A7] bg-[#2CE5A7] text-[#060709]'
+                          : 'border-[#333B4D]'
+                      }`}
+                    >
+                      {tx.isPaid && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                    </span>
                   </button>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <p
-                        className={`truncate text-sm font-semibold ${
-                          tx.isPaid ? 'text-white' : 'text-slate-200'
-                        }`}
-                      >
-                        {tx.title}
-                      </p>
+                      <p className="truncate text-sm font-semibold text-[#F8FAFC]">{tx.title}</p>
                       {tx.isMandatory && (
-                        <span className="shrink-0 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
-                          Obrig.
-                        </span>
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F5B942]" title="Obrigatória" />
                       )}
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      {cat.label} • {formatShortDate(tx.date)} •{' '}
-                      {tx.isPaid ? 'Pago' : 'Pendente'}
+                    <p className="mt-0.5 text-[11px] text-[#8A94A6]">
+                      {cat.label} • {formatShortDate(tx.date)} • {tx.isPaid ? 'Pago' : 'Pendente'}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2.5">
+                <div className="flex shrink-0 items-center gap-1">
                   <span
-                    className={`font-mono-num text-sm font-bold ${
-                      tx.kind === 'income' ? 'text-emerald-400' : 'text-rose-300'
+                    className={`font-mono-num text-sm font-semibold ${
+                      tx.kind === 'income' ? 'text-[#2CE5A7]' : 'text-[#F8FAFC]'
                     }`}
                   >
                     {tx.kind === 'income' ? '+' : '-'}
@@ -187,7 +176,7 @@ export function TransactionsView({
                   <button
                     type="button"
                     onClick={() => onDelete(tx.id)}
-                    className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
+                    className="flex h-9 w-9 items-center justify-center rounded-full text-[#5B6475] transition hover:bg-[#14171F] hover:text-[#F26D6D]"
                     aria-label="Excluir lançamento"
                   >
                     <Trash2 className="h-4 w-4" />

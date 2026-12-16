@@ -1,19 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  CheckCircle2,
-  Circle,
-  Edit3,
-  ShieldAlert,
-  Sparkles,
-  TrendingUp,
-} from 'lucide-react';
+import { ArrowRight, Check, Pencil } from 'lucide-react';
 import { FinanceState, Transaction } from '../types/finance';
 import { MonthlySummary } from '../lib/financeMath';
-import { CATEGORY_META, formatBRL, formatShortDate } from '../lib/format';
+import { formatBRL, formatShortDate } from '../lib/format';
 
 interface HomeViewProps {
   state: FinanceState;
@@ -42,9 +33,16 @@ export function HomeView({
   const pendingMandatoryTxs = monthTransactions.filter(
     (t) => t.kind === 'expense' && t.isMandatory && !t.isPaid
   );
-  const totalInvested = state.investments.reduce((sum, i) => sum + i.currentValue, 0);
 
-  const isHealthy = summary.availableAfterMandatory >= 0;
+  const isPositive = summary.availableAfterMandatory >= 0;
+
+  // Proportional bar: Obrigatórias vs Sobra Livre
+  const totalBase = Math.max(
+    summary.mandatoryTotal + Math.max(summary.availableAfterMandatory, 0),
+    1
+  );
+  const mandatoryPct = Math.min(100, Math.max(0, (summary.mandatoryTotal / totalBase) * 100));
+  const freePct = isPositive ? Math.max(0, 100 - mandatoryPct) : 0;
 
   function saveBalance() {
     const val = Number(balanceInput.replace(',', '.'));
@@ -55,226 +53,237 @@ export function HomeView({
   }
 
   return (
-    <div className="space-y-4 pb-28">
-      {/* HERO: Disponível Livre após Contas Obrigatórias */}
-      <section className="relative overflow-hidden rounded-3xl border border-emerald-500/25 bg-gradient-to-br from-[#0f2421] via-[#0e1726] to-[#0c1220] p-5 shadow-xl">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-              Disponível real do mês
-            </span>
-            <p className="mt-2 text-xs text-slate-400">
-              Quanto sobra depois de pagar todas as contas obrigatórias
-            </p>
+    <div className="space-y-6 pb-28">
+      {/* HERO FOCAL: Sobra Livre do Mês (direto no canvas obsidiana) */}
+      <section className="pt-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#8A94A6]">
+            Sobra livre do mês
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setBalanceInput(String(state.initialBalance));
+              setEditingBalance((v) => !v);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#1F2430] bg-[#0D0F14] px-3 text-[11px] font-semibold text-[#8A94A6] transition hover:text-[#F8FAFC]"
+          >
+            <Pencil className="h-3 w-3 text-[#2CE5A7]" />
+            Saldo em conta
+          </button>
+        </div>
+
+        <div
+          className={`font-mono-num mt-2 text-[40px] font-bold leading-none tracking-tight sm:text-[44px] ${
+            isPositive ? 'text-[#2CE5A7]' : 'text-[#F26D6D]'
+          }`}
+        >
+          {formatBRL(summary.availableAfterMandatory)}
+        </div>
+
+        <p className="mt-2.5 text-[13px] text-[#8A94A6]">
+          {isPositive
+            ? 'Depois de pagar todas as obrigatórias'
+            : 'Falta cobrir obrigações pendentes deste mês'}
+        </p>
+
+        {editingBalance && (
+          <div className="mt-3.5 flex items-center gap-2 rounded-2xl border border-[#2CE5A7]/50 bg-[#0D0F14] p-2">
+            <input
+              type="text"
+              inputMode="decimal"
+              value={balanceInput}
+              onChange={(e) => setBalanceInput(e.target.value)}
+              placeholder="Saldo atual na conta (R$)"
+              className="font-mono-num h-10 w-full bg-transparent px-3 text-sm font-bold text-[#F8FAFC] placeholder:text-[#5B6475] focus:outline-none"
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={saveBalance}
+              className="h-10 shrink-0 rounded-xl bg-[#2CE5A7] px-4 text-xs font-bold text-[#060709]"
+            >
+              Salvar
+            </button>
           </div>
+        )}
+      </section>
+
+      {/* TRILHA PROPORCIONAL: Em conta → Obrigatórias → Sobra */}
+      <section className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4">
+        {/* Barra 2 segmentos */}
+        <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#14171F]">
+          {mandatoryPct > 0 && (
+            <div
+              className="h-full rounded-l-full bg-[#F5B942] transition-all duration-300"
+              style={{ width: `${mandatoryPct}%` }}
+            />
+          )}
+          {freePct > 0 && (
+            <div
+              className="h-full rounded-r-full bg-[#2CE5A7] transition-all duration-300"
+              style={{ width: `${freePct}%` }}
+            />
+          )}
+        </div>
+
+        {/* Equação visual 3 colunas */}
+        <div className="mt-4 flex items-center justify-between gap-1">
           <button
             type="button"
             onClick={() => {
               setBalanceInput(String(state.initialBalance));
               setEditingBalance(true);
             }}
-            className="flex items-center gap-1 rounded-xl bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 ring-1 ring-slate-700 hover:bg-slate-700"
+            className="text-left"
           >
-            <Edit3 className="h-3.5 w-3.5 text-emerald-400" />
-            Saldo base
-          </button>
-        </div>
-
-        <div
-          className={`font-mono-num mt-3 text-4xl font-extrabold tracking-tight ${
-            isHealthy ? 'text-emerald-400' : 'text-rose-400'
-          }`}
-        >
-          {formatBRL(summary.availableAfterMandatory)}
-        </div>
-
-        {editingBalance && (
-          <div className="mt-3 flex items-center gap-2 rounded-2xl bg-slate-950/80 p-2.5 ring-1 ring-emerald-500/40">
-            <input
-              type="text"
-              inputMode="decimal"
-              value={balanceInput}
-              onChange={(e) => setBalanceInput(e.target.value)}
-              placeholder="Saldo em conta"
-              className="font-mono-num w-full bg-transparent px-2 text-sm font-bold text-white focus:outline-none"
-              autoFocus
-            />
-            <button
-              type="button"
-              onClick={saveBalance}
-              className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-            >
-              Salvar
-            </button>
-          </div>
-        )}
-
-        {/* Mini Resumo da Conta */}
-        <div className="mt-5 grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-4">
-          <div>
-            <p className="text-[11px] text-slate-400">Em conta hoje</p>
-            <p className="font-mono-num mt-0.5 text-sm font-bold text-white">
+            <span className="block text-[11px] font-medium text-[#8A94A6]">Em conta</span>
+            <span className="font-mono-num mt-0.5 block text-[13px] font-bold text-[#F8FAFC]">
               {formatBRL(summary.currentCashBalance)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400">Falta pagar (obrig.)</p>
-            <p className="font-mono-num mt-0.5 text-sm font-bold text-amber-300">
-              {formatBRL(summary.mandatoryPending)}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400">Gastos livres</p>
-            <p className="font-mono-num mt-0.5 text-sm font-bold text-rose-300">
-              {formatBRL(summary.variableTotal)}
-            </p>
-          </div>
-        </div>
+            </span>
+          </button>
 
-        {/* Barra de comprometimento */}
-        <div className="mt-4">
-          <div className="mb-1 flex justify-between text-[11px]">
-            <span className="text-slate-400">Comprometido com obrigatórias</span>
-            <span className="font-mono-num font-semibold text-slate-200">
-              {summary.commitmentRatio.toFixed(0)}%
+          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#5B6475]" aria-hidden="true" />
+
+          <div className="text-left">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-[#8A94A6]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#F5B942]" />
+              Obrigatórias
+            </span>
+            <span className="font-mono-num mt-0.5 block text-[13px] font-bold text-[#F8FAFC]">
+              {formatBRL(summary.mandatoryTotal)}
             </span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800/90">
-            <div
-              className={`h-full rounded-full transition-all ${
-                summary.commitmentRatio > 75 ? 'bg-amber-400' : 'bg-emerald-400'
+
+          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#5B6475]" aria-hidden="true" />
+
+          <div className="text-right">
+            <span className="flex items-center justify-end gap-1.5 text-[11px] font-medium text-[#8A94A6]">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isPositive ? 'bg-[#2CE5A7]' : 'bg-[#F26D6D]'
+                }`}
+              />
+              Sobra
+            </span>
+            <span
+              className={`font-mono-num mt-0.5 block text-[13px] font-bold ${
+                isPositive ? 'text-[#2CE5A7]' : 'text-[#F26D6D]'
               }`}
-              style={{ width: `${Math.min(100, summary.commitmentRatio)}%` }}
-            />
+            >
+              {formatBRL(summary.availableAfterMandatory)}
+            </span>
           </div>
         </div>
       </section>
 
-      {/* Ações Rápidas */}
-      <section className="grid grid-cols-2 gap-2.5">
+      {/* AÇÕES PRIMÁRIAS EM PÍLULA */}
+      <section className="grid grid-cols-2 gap-3">
         <button
           type="button"
           onClick={() => onOpenQuickAdd('expense')}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-rose-500/15 py-3.5 text-sm font-bold text-rose-200 ring-1 ring-rose-500/30 transition active:scale-[0.98]"
+          className="flex h-12 items-center justify-center rounded-full border border-[#1F2430] bg-[#14171F] text-sm font-semibold text-[#F8FAFC] transition hover:bg-[#1B202B] active:scale-[0.98]"
         >
-          <ArrowUpRight className="h-4 w-4 text-rose-400" />
-          Registrar Gasto
+          Registrar gasto
         </button>
         <button
           type="button"
-          onClick={() => onOpenQuickAdd('income')}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-500/15 py-3.5 text-sm font-bold text-emerald-200 ring-1 ring-emerald-500/30 transition active:scale-[0.98]"
+          onClick={onGoToInvestments}
+          className="flex h-12 items-center justify-center rounded-full bg-[#2CE5A7] text-sm font-bold text-[#060709] transition hover:brightness-105 active:scale-[0.98]"
         >
-          <ArrowDownLeft className="h-4 w-4 text-emerald-400" />
-          Adicionar Entrada
+          Investir sobra
         </button>
       </section>
 
-      {/* Contas Obrigatórias Pendentes */}
-      <section className="rounded-3xl border border-slate-800/90 bg-[#101726] p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-amber-400" />
-            <h2 className="text-sm font-bold text-white">Obrigatórias a pagar</h2>
-          </div>
+      {/* PRÓXIMAS OBRIGATÓRIAS */}
+      <section>
+        <div className="mb-2.5 flex items-center justify-between px-0.5">
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#8A94A6]">
+            Próximas obrigatórias
+          </h2>
           <button
             type="button"
             onClick={onGoToBills}
-            className="text-xs font-semibold text-emerald-400 hover:underline"
+            className="text-xs font-semibold text-[#2CE5A7] hover:underline"
           >
-            Gerenciar fixas
+            Ver fixas
           </button>
         </div>
 
         {pendingMandatoryTxs.length === 0 ? (
-          <div className="rounded-2xl bg-slate-900/70 p-4 text-center">
-            <p className="text-xs font-medium text-emerald-300">
-              Nenhuma conta obrigatória pendente neste mês!
+          <div className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] px-4 py-5 text-center">
+            <p className="text-xs font-semibold text-[#F8FAFC]">
+              Nenhuma obrigatória pendente lançada neste mês
             </p>
-            {summary.mandatoryPending > 0 && (
-              <p className="mt-1 text-[11px] text-slate-400">
-                Você ainda tem {formatBRL(summary.mandatoryPending)} em recorrências previstas na aba Fixas.
+            {summary.mandatoryPending > 0 ? (
+              <p className="mt-1 text-[11px] text-[#8A94A6]">
+                {formatBRL(summary.mandatoryPending)} previstos nas suas contas fixas já foram descontados da sobra.
+              </p>
+            ) : (
+              <p className="mt-1 text-[11px] text-[#8A94A6]">
+                Tudo em dia — toque em &ldquo;Investir sobra&rdquo; para simular onde aplicar.
               </p>
             )}
           </div>
         ) : (
-          <div className="space-y-2">
-            {pendingMandatoryTxs.map((tx) => {
-              const cat = CATEGORY_META[tx.category];
-              return (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between rounded-2xl bg-slate-900/80 px-3.5 py-3 ring-1 ring-slate-800"
-                >
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => onTogglePaid(tx.id)}
-                      className="text-slate-400 transition hover:text-emerald-400"
-                      aria-label="Marcar como pago"
+          <div className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
+            {pendingMandatoryTxs.map((tx) => (
+              <div
+                key={tx.id}
+                className="flex items-center justify-between gap-3 px-3.5 py-3.5"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onTogglePaid(tx.id)}
+                    className="flex h-11 w-11 -ml-1.5 shrink-0 items-center justify-center rounded-full transition hover:bg-[#14171F]"
+                    aria-label={`Marcar ${tx.title} como pago`}
+                  >
+                    <span
+                      className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${
+                        tx.isPaid
+                          ? 'border-[#2CE5A7] bg-[#2CE5A7] text-[#060709]'
+                          : 'border-[#333B4D] bg-transparent'
+                      }`}
                     >
-                      {tx.isPaid ? (
-                        <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                      ) : (
-                        <Circle className="h-5 w-5" />
-                      )}
-                    </button>
-                    <div>
-                      <p className="text-sm font-semibold text-white">{tx.title}</p>
-                      <p className="text-[11px] text-slate-400">
-                        {cat.label} • Venc. {formatShortDate(tx.date)}
-                      </p>
-                    </div>
+                      {tx.isPaid && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                    </span>
+                  </button>
+                  <div className="min-w-0">
+                    <p className="truncate text-[15px] font-semibold text-[#F8FAFC]">{tx.title}</p>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#8A94A6]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#F5B942]" />
+                      Dia {formatShortDate(tx.date).slice(0, 2)}
+                    </p>
                   </div>
-                  <span className="font-mono-num text-sm font-bold text-amber-300">
-                    {formatBRL(tx.amount)}
-                  </span>
                 </div>
-              );
-            })}
+                <span className="font-mono-num shrink-0 text-[15px] font-semibold text-[#F8FAFC]">
+                  {formatBRL(tx.amount)}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </section>
 
-      {/* Card Inteligente de Investimentos */}
-      <section
-        onClick={onGoToInvestments}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => e.key === 'Enter' && onGoToInvestments()}
-        className="cursor-pointer rounded-3xl border border-sky-500/25 bg-gradient-to-r from-[#0e1b2d] to-[#11192c] p-4 transition hover:border-sky-400/50"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-              <TrendingUp className="h-4.5 w-4.5" />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-slate-400">Total Investido</p>
-              <p className="font-mono-num text-lg font-bold text-white">
-                {formatBRL(totalInvested)}
-              </p>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-3 py-1 text-xs font-semibold text-sky-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            Sugestões
-          </span>
+      {/* RESUMO COMPACTO DO MÊS (Gastos livres + Entradas) */}
+      <section className="grid grid-cols-2 gap-2.5">
+        <div className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] px-4 py-3">
+          <span className="text-[11px] font-medium text-[#8A94A6]">Gastos livres no mês</span>
+          <p className="font-mono-num mt-1 text-base font-bold text-[#F8FAFC]">
+            {formatBRL(summary.variableTotal)}
+          </p>
         </div>
-
-        {summary.suggestedMonthlyInvestment > 0 ? (
-          <p className="mt-3 text-xs leading-relaxed text-slate-300">
-            Pela sua folga atual, você pode investir cerca de{' '}
-            <strong className="font-mono-num text-emerald-300">
-              {formatBRL(summary.suggestedMonthlyInvestment)}
-            </strong>{' '}
-            este mês em opções com <strong>liquidez diária</strong> (sem prender seu dinheiro).
+        <button
+          type="button"
+          onClick={() => onOpenQuickAdd('income')}
+          className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] px-4 py-3 text-left transition hover:bg-[#14171F]"
+        >
+          <span className="text-[11px] font-medium text-[#8A94A6]">Entradas no mês</span>
+          <p className="font-mono-num mt-1 text-base font-bold text-[#2CE5A7]">
+            +{formatBRL(summary.incomeReceived + summary.incomePending)}
           </p>
-        ) : (
-          <p className="mt-3 text-xs text-slate-400">
-            Toque para acompanhar sua carteira e simular investimentos líquidos com taxas reais do Banco Central.
-          </p>
-        )}
+        </button>
       </section>
     </div>
   );

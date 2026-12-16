@@ -44,30 +44,32 @@ export function SettingsView({
 
   return (
     <div className="space-y-4 pb-28">
-      <h2 className="text-lg font-bold text-white">Ajustes, Conta & C6 Bank</h2>
+      <h2 className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#8A94A6]">
+        Conta e preferências
+      </h2>
 
       {statusMsg && (
-        <div className="rounded-2xl bg-emerald-500/15 px-4 py-3 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-500/30">
+        <div className="rounded-2xl border border-[#2CE5A7]/30 bg-[#2CE5A7]/10 px-4 py-3 text-xs font-semibold text-[#2CE5A7]">
           {statusMsg}
         </div>
       )}
 
-      {/* Sessão do Usuário */}
-      <section className="rounded-3xl border border-slate-800 bg-[#101726] p-4">
+      {/* Perfil */}
+      <section className="rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#1F2430] bg-[#14171F] text-[#2CE5A7]">
               <UserCheck className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm font-bold text-white">{user.name}</p>
-              <p className="text-xs text-slate-400">{user.email}</p>
+              <p className="text-sm font-bold text-[#F8FAFC]">{user.name}</p>
+              <p className="text-xs text-[#8A94A6]">{user.email}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onLogout}
-            className="flex items-center gap-1.5 rounded-xl bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300 ring-1 ring-rose-500/30 hover:bg-rose-500/25"
+            className="flex h-10 items-center gap-1.5 rounded-full border border-[#F26D6D]/30 bg-[#F26D6D]/10 px-3.5 text-xs font-bold text-[#F26D6D] hover:bg-[#F26D6D]/20"
           >
             <LogOut className="h-3.5 w-3.5" />
             Sair
@@ -76,87 +78,79 @@ export function SettingsView({
       </section>
 
       {/* Conta Principal */}
-      <section className="rounded-3xl border border-slate-800 bg-[#101726] p-4 space-y-3">
-        <h3 className="text-sm font-bold text-white">Nome da Conta Principal</h3>
+      <section className="space-y-3 rounded-2xl border border-[#1F2430] bg-[#0D0F14] p-4">
+        <h3 className="text-sm font-bold text-[#F8FAFC]">Conta principal</h3>
         <div className="flex gap-2">
           <input
             type="text"
             value={accountName}
             onChange={(e) => setAccountName(e.target.value)}
-            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-sm text-white"
+            className="h-11 w-full rounded-xl border border-[#1F2430] bg-[#060709] px-3.5 text-sm text-[#F8FAFC] focus:border-[#2CE5A7] focus:outline-none"
           />
           <button
             type="button"
             onClick={async () => {
               await onUpdateAccountName(accountName.trim() || 'C6 Bank');
-              showToast('Nome da conta atualizado no banco!');
+              showToast('Nome da conta atualizado!');
             }}
-            className="rounded-xl bg-emerald-500 px-4 text-xs font-bold text-slate-950"
+            className="h-11 shrink-0 rounded-full bg-[#2CE5A7] px-5 text-xs font-bold text-[#060709]"
           >
             Salvar
           </button>
         </div>
       </section>
 
-      {/* Banco de Dados Próprio (Next.js + Prisma + SQLite) */}
-      <section className="rounded-3xl border border-sky-500/25 bg-[#101726] p-4 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Database className="h-4.5 w-4.5 text-sky-400" />
-            <h3 className="text-sm font-bold text-white">Backend Next.js + PostgreSQL (Prisma)</h3>
+      {/* Informações do sistema */}
+      <section className="divide-y divide-[#1F2430] overflow-hidden rounded-2xl border border-[#1F2430] bg-[#0D0F14]">
+        <div className="space-y-1.5 p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Database className="h-4 w-4 text-[#2CE5A7]" />
+              <h3 className="text-sm font-bold text-[#F8FAFC]">Backend Next.js + Neon Postgres</h3>
+            </div>
+            <span className="rounded-full bg-[#2CE5A7]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#2CE5A7]">
+              Ativo
+            </span>
           </div>
-          <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
-            Ativo
-          </span>
+          <p className="text-xs leading-relaxed text-[#8A94A6]">
+            Dados salvos no seu próprio backend Next.js em PostgreSQL (Neon) com sessão por cookie HttpOnly.
+          </p>
         </div>
-        <p className="text-xs leading-relaxed text-slate-400">
-          Seus dados ficam salvos no seu próprio backend Next.js em banco PostgreSQL (Neon), com
-          autenticação por cookie seguro HttpOnly e zero dependência de Supabase.
-        </p>
-      </section>
 
-      {/* Integração C6 Bank / Open Finance */}
-      <section className="rounded-3xl border border-slate-800 bg-[#101726] p-4 space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Building2 className="h-4.5 w-4.5 text-amber-400" />
-            <h3 className="text-sm font-bold text-white">C6 Bank (Open Finance)</h3>
+        <div className="space-y-1.5 p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Building2 className="h-4 w-4 text-[#F5B942]" />
+              <h3 className="text-sm font-bold text-[#F8FAFC]">C6 Bank (Open Finance)</h3>
+            </div>
+            <span className="rounded-full bg-[#F5B942]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#F5B942]">
+              Manual + CSV
+            </span>
           </div>
-          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-300">
-            Fase 1: Manual + CSV
-          </span>
+          <p className="text-xs leading-relaxed text-[#8A94A6]">
+            Importe seu extrato CSV em <strong className="text-[#F8FAFC]">Movimentos</strong>. Estrutura pronta para Open Finance via Meu Pluggy na Fase 2.
+          </p>
         </div>
-        <p className="text-xs leading-relaxed text-slate-400">
-          Você já pode importar o extrato/fatura <strong className="text-slate-200">CSV do C6</strong>{' '}
-          na aba <em>Gastos</em>. Como agora temos backend próprio em Next.js, quando quiser ativar
-          o <strong className="text-emerald-300">Meu Pluggy (Open Finance)</strong>, suas chaves
-          ficam protegidas no servidor do Next.js.
-        </p>
+
+        <div className="space-y-1.5 p-4">
+          <div className="flex items-center gap-2">
+            <Smartphone className="h-4 w-4 text-[#8A94A6]" />
+            <h3 className="text-sm font-bold text-[#F8FAFC]">Instalar como App no Celular</h3>
+          </div>
+          <p className="text-xs leading-relaxed text-[#8A94A6]">
+            <strong className="text-[#F8FAFC]">Android:</strong> Menu (⋮) → <em>Instalar app</em>.{' '}
+            <strong className="text-[#F8FAFC]">iPhone:</strong> Compartilhar (↑) → <em>Adicionar à Tela de Início</em>.
+          </p>
+        </div>
       </section>
 
-      {/* Instalar no Celular (PWA) */}
-      <section className="rounded-3xl border border-slate-800 bg-[#101726] p-4 space-y-2">
-        <div className="flex items-center gap-2">
-          <Smartphone className="h-4.5 w-4.5 text-emerald-400" />
-          <h3 className="text-sm font-bold text-white">Instalar como App no Celular</h3>
-        </div>
-        <p className="text-xs leading-relaxed text-slate-400">
-          <strong className="text-slate-200">Android (Chrome):</strong> Menu (⋮) →{' '}
-          <em>"Adicionar à tela inicial"</em> / <em>"Instalar app"</em>.
-          <br />
-          <strong className="text-slate-200">iPhone (Safari):</strong> Compartilhar (↑) →{' '}
-          <em>"Adicionar à Tela de Início"</em>.
-        </p>
-      </section>
-
-      {/* Exportar Backup */}
       <button
         type="button"
         onClick={handleExportJson}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-800 bg-[#101726] py-3.5 text-xs font-bold text-slate-200 hover:bg-slate-800"
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#1F2430] bg-[#0D0F14] text-xs font-bold text-[#F8FAFC] hover:bg-[#14171F]"
       >
-        <Download className="h-4 w-4 text-emerald-400" />
-        Baixar Backup Completo (JSON)
+        <Download className="h-4 w-4 text-[#2CE5A7]" />
+        Baixar backup completo (JSON)
       </button>
     </div>
   );

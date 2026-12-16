@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#090d16',
+  themeColor: '#060709',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -46,7 +46,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" className={`dark ${plusJakarta.variable} ${jetbrainsMono.variable}`}>
-      <body className="font-sans bg-[#090d16] text-slate-100 antialiased selection:bg-emerald-500/30">
+      <body className="font-sans bg-[#060709] text-[#F8FAFC] antialiased selection:bg-[#2CE5A7]/25">
         {children}
       </body>
     </html>

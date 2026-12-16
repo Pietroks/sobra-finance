@@ -100,4 +100,4 @@ export interface FinanceState {
   updatedAt: string;
 }
 
-export type ActiveTab = 'home' | 'transactions' | 'bills' | 'investments' | 'settings';
+export type ActiveTab = 'home' | 'movements' | 'investments' | 'settings';

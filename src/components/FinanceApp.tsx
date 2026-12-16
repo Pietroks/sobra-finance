@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  CalendarClock,
   Home,
   ListOrdered,
   Plus,
-  Settings,
   TrendingUp,
+  User,
 } from 'lucide-react';
 import {
   ActiveTab,
@@ -42,6 +41,7 @@ export function FinanceApp() {
   const [state, setState] = useState<FinanceState | null>(null);
   const [monthKey, setMonthKey] = useState<string>(() => getMonthKey());
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [movementsSubTab, setMovementsSubTab] = useState<'transactions' | 'bills'>('transactions');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddKind, setQuickAddKind] = useState<TransactionKind>('expense');
   const [rates, setRates] = useState<MarketRates>({
@@ -261,7 +261,7 @@ export function FinanceApp() {
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#090d16] text-sm font-semibold text-slate-400">
+      <div className="flex min-h-screen items-center justify-center bg-[#060709] text-sm font-semibold text-[#8A94A6]">
         Carregando Sobra...
       </div>
     );
@@ -272,14 +272,10 @@ export function FinanceApp() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100">
-      <MonthSelector
-        monthKey={monthKey}
-        onChangeMonth={setMonthKey}
-        accountName={state.accountName}
-      />
+    <div className="min-h-screen bg-[#060709] text-[#F8FAFC]">
+      <MonthSelector monthKey={monthKey} onChangeMonth={setMonthKey} />
 
-      <main className="mx-auto max-w-lg px-4 pt-4">
+      <main className="mx-auto max-w-md px-5 pt-5">
         {activeTab === 'home' && (
           <HomeView
             state={state}
@@ -292,33 +288,63 @@ export function FinanceApp() {
               setQuickAddOpen(true);
             }}
             onGoToInvestments={() => setActiveTab('investments')}
-            onGoToBills={() => setActiveTab('bills')}
-          />
-        )}
-
-        {activeTab === 'transactions' && (
-          <TransactionsView
-            transactions={monthTransactions}
-            onTogglePaid={handleTogglePaid}
-            onDelete={handleDeleteTx}
-            onImportTransactions={(txs) => handleSaveTransactions(txs)}
-            onOpenQuickAdd={() => {
-              setQuickAddKind('expense');
-              setQuickAddOpen(true);
+            onGoToBills={() => {
+              setMovementsSubTab('bills');
+              setActiveTab('movements');
             }}
           />
         )}
 
-        {activeTab === 'bills' && (
-          <BillsView
-            bills={state.recurringBills}
-            monthKey={monthKey}
-            existingRuleIdsInMonth={existingRuleIdsInMonth}
-            onAddBill={handleAddBill}
-            onToggleBillActive={handleToggleBillActive}
-            onDeleteBill={handleDeleteBill}
-            onMaterializeMonthBills={handleMaterializeMonthBills}
-          />
+        {activeTab === 'movements' && (
+          <div className="space-y-4 pb-28">
+            <div className="grid grid-cols-2 gap-1 rounded-full border border-[#1F2430] bg-[#0D0F14] p-1">
+              <button
+                type="button"
+                onClick={() => setMovementsSubTab('transactions')}
+                className={`h-9 rounded-full text-xs font-bold transition ${
+                  movementsSubTab === 'transactions'
+                    ? 'bg-[#F8FAFC] text-[#060709]'
+                    : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+                }`}
+              >
+                Lançamentos
+              </button>
+              <button
+                type="button"
+                onClick={() => setMovementsSubTab('bills')}
+                className={`h-9 rounded-full text-xs font-bold transition ${
+                  movementsSubTab === 'bills'
+                    ? 'bg-[#F8FAFC] text-[#060709]'
+                    : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+                }`}
+              >
+                Contas fixas
+              </button>
+            </div>
+
+            {movementsSubTab === 'transactions' ? (
+              <TransactionsView
+                transactions={monthTransactions}
+                onTogglePaid={handleTogglePaid}
+                onDelete={handleDeleteTx}
+                onImportTransactions={(txs) => handleSaveTransactions(txs)}
+                onOpenQuickAdd={() => {
+                  setQuickAddKind('expense');
+                  setQuickAddOpen(true);
+                }}
+              />
+            ) : (
+              <BillsView
+                bills={state.recurringBills}
+                monthKey={monthKey}
+                existingRuleIdsInMonth={existingRuleIdsInMonth}
+                onAddBill={handleAddBill}
+                onToggleBillActive={handleToggleBillActive}
+                onDeleteBill={handleDeleteBill}
+                onMaterializeMonthBills={handleMaterializeMonthBills}
+              />
+            )}
+          </div>
         )}
 
         {activeTab === 'investments' && (
@@ -343,44 +369,95 @@ export function FinanceApp() {
         )}
       </main>
 
-      <button
-        type="button"
-        onClick={() => {
-          setQuickAddKind('expense');
-          setQuickAddOpen(true);
-        }}
-        className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-slate-950 shadow-xl shadow-emerald-500/30 transition hover:bg-emerald-400 active:scale-95 sm:right-[calc(50%-240px)]"
-        aria-label="Novo lançamento rápido"
+      {/* Navegação Inferior Integrada com Botão + Central */}
+      <nav
+        aria-label="Navegação principal"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#1F2430] bg-[#060709]/95 backdrop-blur-md safe-bottom"
       >
-        <Plus className="h-6 w-6 stroke-[2.5]" />
-      </button>
+        <div className="mx-auto grid max-w-md grid-cols-5 items-center px-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('home')}
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              activeTab === 'home' ? 'text-[#F8FAFC]' : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <Home className={`h-5 w-5 ${activeTab === 'home' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
+            <span>Início</span>
+            <span
+              className={`h-1 w-1 rounded-full ${
+                activeTab === 'home' ? 'bg-[#2CE5A7]' : 'bg-transparent'
+              }`}
+            />
+          </button>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-800/90 bg-[#090d16]/95 backdrop-blur-xl safe-bottom">
-        <div className="mx-auto grid max-w-lg grid-cols-5 px-2 pt-2">
-          {(
-            [
-              ['home', 'Início', Home],
-              ['transactions', 'Gastos', ListOrdered],
-              ['bills', 'Fixas', CalendarClock],
-              ['investments', 'Investir', TrendingUp],
-              ['settings', 'Ajustes', Settings],
-            ] as const
-          ).map(([id, label, Icon]) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-                  active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Icon className={`h-5 w-5 ${active ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            onClick={() => setActiveTab('movements')}
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              activeTab === 'movements' ? 'text-[#F8FAFC]' : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <ListOrdered
+              className={`h-5 w-5 ${activeTab === 'movements' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`}
+            />
+            <span>Movimentos</span>
+            <span
+              className={`h-1 w-1 rounded-full ${
+                activeTab === 'movements' ? 'bg-[#2CE5A7]' : 'bg-transparent'
+              }`}
+            />
+          </button>
+
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                setQuickAddKind('expense');
+                setQuickAddOpen(true);
+              }}
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2CE5A7] text-[#060709] transition hover:brightness-105 active:scale-95"
+              aria-label="Novo lançamento"
+            >
+              <Plus className="h-6 w-6 stroke-[2.6]" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('investments')}
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              activeTab === 'investments' ? 'text-[#F8FAFC]' : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <TrendingUp
+              className={`h-5 w-5 ${activeTab === 'investments' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`}
+            />
+            <span>Investir</span>
+            <span
+              className={`h-1 w-1 rounded-full ${
+                activeTab === 'investments' ? 'bg-[#2CE5A7]' : 'bg-transparent'
+              }`}
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('settings')}
+            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
+              activeTab === 'settings' ? 'text-[#F8FAFC]' : 'text-[#8A94A6] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <User
+              className={`h-5 w-5 ${activeTab === 'settings' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`}
+            />
+            <span>Conta</span>
+            <span
+              className={`h-1 w-1 rounded-full ${
+                activeTab === 'settings' ? 'bg-[#2CE5A7]' : 'bg-transparent'
+              }`}
+            />
+          </button>
         </div>
       </nav>
 
