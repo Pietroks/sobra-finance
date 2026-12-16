@@ -1,0 +1,108 @@
+import { FinanceState, Transaction } from '../types/finance';
+
+export interface MonthlySummary {
+  monthKey: string;
+  initialBalance: number;
+  incomeReceived: number;
+  incomePending: number;
+  mandatoryPaid: number;
+  mandatoryPending: number;
+  mandatoryTotal: number;
+  variablePaid: number;
+  variablePending: number;
+  variableTotal: number;
+  totalExpensesMonth: number;
+  currentCashBalance: number; // Saldo atual estimado em conta
+  availableAfterMandatory: number; // Livre após pagar tudo que é obrigatório
+  projectedEndOfMonth: number; // Livre após pagar obrigatórias + variáveis pendentes
+  suggestedMonthlyInvestment: number;
+  commitmentRatio: number; // % da renda comprometida com obrigatórias
+}
+
+export function getMonthTransactions(state: FinanceState, monthKey: string): Transaction[] {
+  return state.transactions
+    .filter((t) => t.monthKey === monthKey)
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function computeMonthlySummary(state: FinanceState, monthKey: string): MonthlySummary {
+  const monthTxs = getMonthTransactions(state, monthKey);
+
+  let incomeReceived = 0;
+  let incomePending = 0;
+  let mandatoryPaid = 0;
+  let mandatoryPending = 0;
+  let variablePaid = 0;
+  let variablePending = 0;
+
+  for (const tx of monthTxs) {
+    if (tx.kind === 'income') {
+      if (tx.isPaid) incomeReceived += tx.amount;
+      else incomePending += tx.amount;
+    } else {
+      if (tx.isMandatory) {
+        if (tx.isPaid) mandatoryPaid += tx.amount;
+        else mandatoryPending += tx.amount;
+      } else {
+        if (tx.isPaid) variablePaid += tx.amount;
+        else variablePending += tx.amount;
+      }
+    }
+  }
+
+  // Also include active recurring bills that haven't been generated for this month yet
+  const existingRuleIds = new Set(
+    monthTxs.map((t) => t.recurringRuleId).filter((id): id is string => Boolean(id))
+  );
+
+  for (const bill of state.recurringBills) {
+    if (!bill.active || existingRuleIds.has(bill.id)) continue;
+    if (bill.kind === 'income') {
+      incomePending += bill.amount;
+    } else if (bill.isMandatory) {
+      mandatoryPending += bill.amount;
+    } else {
+      variablePending += bill.amount;
+    }
+  }
+
+  const mandatoryTotal = mandatoryPaid + mandatoryPending;
+  const variableTotal = variablePaid + variablePending;
+  const totalExpensesMonth = mandatoryTotal + variableTotal;
+
+  // Saldo atual em conta = saldo base informado + entradas recebidas - gastos já pagos no mês
+  const currentCashBalance = state.initialBalance + incomeReceived - mandatoryPaid - variablePaid;
+
+  // Quanto sobra disponível depois de pagar tudo que é obrigatório (e considerando entradas previstas)
+  const availableAfterMandatory = currentCashBalance + incomePending - mandatoryPending;
+
+  // Projeção final considerando também gastos variáveis pendentes
+  const projectedEndOfMonth = availableAfterMandatory - variablePending;
+
+  // Sugestão saudável de aporte: 30% do que sobra positivo
+  const suggestedMonthlyInvestment =
+    projectedEndOfMonth > 100 ? Math.round(projectedEndOfMonth * 0.3) : 0;
+
+  const totalInflow = state.initialBalance + incomeReceived + incomePending;
+  const commitmentRatio =
+    totalInflow > 0 ? Math.min(100, (mandatoryTotal / totalInflow) * 100) : 0;
+
+  return {
+    monthKey,
+    initialBalance: state.initialBalance,
+    incomeReceived,
+    incomePending,
+    mandatoryPaid,
+    mandatoryPending,
+    mandatoryTotal,
+    variablePaid,
+    variablePending,
+    variableTotal,
+    totalExpensesMonth,
+    currentCashBalance,
+    availableAfterMandatory,
+    projectedEndOfMonth,
+    suggestedMonthlyInvestment,
+    commitmentRatio,
+  };
+}

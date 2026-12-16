@@ -1,0 +1,103 @@
+export type TransactionKind = 'expense' | 'income';
+
+export type ExpenseFrequency = 'daily' | 'monthly' | 'recurring' | 'installment';
+
+export type ExpenseCategory =
+  | 'moradia'
+  | 'cartao'
+  | 'contas'
+  | 'alimentacao'
+  | 'transporte'
+  | 'assinaturas'
+  | 'saude'
+  | 'lazer'
+  | 'educacao'
+  | 'outros'
+  | 'salario'
+  | 'renda_extra';
+
+export interface Transaction {
+  id: string;
+  title: string;
+  amount: number;
+  kind: TransactionKind;
+  category: ExpenseCategory;
+  date: string; // YYYY-MM-DD
+  monthKey: string; // YYYY-MM
+  frequency: ExpenseFrequency;
+  isMandatory: boolean; // Obrigatório (conta, fatura, mensalidade)
+  isPaid: boolean;
+  recurringRuleId?: string;
+  installmentCurrent?: number;
+  installmentTotal?: number;
+  notes?: string;
+  source?: 'manual' | 'c6_csv' | 'pluggy';
+}
+
+export interface RecurringBill {
+  id: string;
+  title: string;
+  amount: number;
+  kind: TransactionKind;
+  category: ExpenseCategory;
+  dayOfMonth: number; // 1..31
+  isMandatory: boolean;
+  active: boolean;
+  notes?: string;
+}
+
+export type InvestmentType =
+  | 'cdb_liquidez'
+  | 'tesouro_selic'
+  | 'lci_lca'
+  | 'conta_remunerada'
+  | 'etf_rf'
+  | 'poupanca'
+  | 'outro';
+
+export type LiquidityTier = 'imediata_d0' | 'd1' | 'curto_6m' | 'medio_12m' | 'longo';
+
+export interface InvestmentItem {
+  id: string;
+  name: string;
+  institution: string; // ex: C6 Bank, Sofisa, Tesouro Direto
+  type: InvestmentType;
+  amountInvested: number;
+  currentValue: number;
+  rateLabel: string; // ex: "102% CDI", "90% CDI isento"
+  cdiPercentage?: number; // e.g. 102
+  isTaxFree: boolean;
+  liquidity: LiquidityTier;
+  startDate: string; // YYYY-MM-DD
+  maturityDate?: string; // YYYY-MM-DD
+  notes?: string;
+}
+
+export interface MarketRates {
+  selic: number; // % a.a.
+  cdi: number; // % a.a.
+  ipca12m: number; // % a.a.
+  updatedAt: string;
+  source: 'bcb_live' | 'fallback';
+}
+
+export interface BankSyncConfig {
+  bankName: string;
+  mode: 'manual' | 'pluggy_ready';
+  pluggyClientId?: string;
+  pluggyItemId?: string;
+  lastSyncAt?: string;
+}
+
+export interface FinanceState {
+  accountName: string;
+  initialBalance: number; // Saldo manual em conta informado pelo usuário
+  monthlyBudgetAlertPercent: number;
+  transactions: Transaction[];
+  recurringBills: RecurringBill[];
+  investments: InvestmentItem[];
+  bankSync: BankSyncConfig;
+  updatedAt: string;
+}
+
+export type ActiveTab = 'home' | 'transactions' | 'bills' | 'investments' | 'settings';

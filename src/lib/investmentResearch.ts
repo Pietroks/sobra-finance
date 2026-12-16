@@ -1,0 +1,365 @@
+import { InvestmentItem, LiquidityTier, MarketRates } from '../types/finance';
+
+export interface InvestmentOption {
+  id: string;
+  name: string;
+  institution: string;
+  category: 'liquidez_imediata' | 'curtissimo_prazo' | 'curto_prazo_6m' | 'referencia';
+  liquidity: LiquidityTier;
+  lockupDays: number; // 0 = sem carência, 180 = 6 meses
+  cdiPercent?: number; // ex: 105 means 105% CDI
+  fixedAnnualRate?: number; // ex: Poupança
+  isTaxFree: boolean;
+  fixedIrRate?: number; // ex: LFTS11 = 0.25
+  exemptIof?: boolean; // ex: LFTS11 = true
+  b3FeeOver10k?: boolean; // Tesouro Selic
+  fgcCovered: boolean;
+  minInvestment: number;
+  riskLevel: 'soberano' | 'baixo' | 'moderado';
+  highlight: string;
+  pros: string[];
+  cons: string[];
+  bestFor: string;
+}
+
+// Tabela regressiva oficial de IOF (dias 1 a 29)
+const IOF_TABLE: Record<number, number> = {
+  1: 0.96, 2: 0.93, 3: 0.90, 4: 0.86, 5: 0.83,
+  6: 0.80, 7: 0.76, 8: 0.73, 9: 0.70, 10: 0.66,
+  11: 0.63, 12: 0.60, 13: 0.56, 14: 0.53, 15: 0.50,
+  16: 0.46, 17: 0.43, 18: 0.40, 19: 0.36, 20: 0.33,
+  21: 0.30, 22: 0.26, 23: 0.23, 24: 0.20, 25: 0.16,
+  26: 0.13, 27: 0.10, 28: 0.06, 29: 0.03,
+};
+
+export function getIrRateByDays(days: number): number {
+  if (days <= 180) return 0.225;
+  if (days <= 360) return 0.20;
+  if (days <= 720) return 0.175;
+  return 0.15;
+}
+
+export function getIofRateByDays(days: number): number {
+  if (days >= 30 || days <= 0) return 0;
+  return IOF_TABLE[Math.floor(days)] ?? 0;
+}
+
+export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
+  {
+    id: 'cdb_sofisa_105',
+    name: 'CDB Liquidez Diária 105% CDI',
+    institution: 'Banco Sofisa Direto',
+    category: 'liquidez_imediata',
+    liquidity: 'imediata_d0',
+    lockupDays: 0,
+    cdiPercent: 105,
+    isTaxFree: false,
+    fgcCovered: true,
+    minInvestment: 1,
+    riskLevel: 'baixo',
+    highlight: 'Melhor taxa recorrente com resgate imediato (D+0)',
+    pros: [
+      'Resgate no mesmo dia (D+0) sem carência',
+      'Rende acima de 100% do CDI com aporte a partir de R$ 1',
+      'Protegido pelo FGC até R$ 250 mil por instituição',
+    ],
+    cons: [
+      'Incide IR regressivo (22,5% a 15%) e IOF antes de 30 dias',
+      'Precisa abrir conta separada do C6',
+    ],
+    bestFor: 'Reserva de emergência principal buscando maior retorno líquido com resgate imediato.',
+  },
+  {
+    id: 'cdb_c6_1015',
+    name: 'CDB Liquidez Diária ~101,5% CDI',
+    institution: 'C6 Bank',
+    category: 'liquidez_imediata',
+    liquidity: 'imediata_d0',
+    lockupDays: 0,
+    cdiPercent: 101.5,
+    isTaxFree: false,
+    fgcCovered: true,
+    minInvestment: 20,
+    riskLevel: 'baixo',
+    highlight: 'Máxima praticidade — direto no seu app do C6 Bank',
+    pros: [
+      'Já está dentro da sua conta C6 (sem transferir para outro banco)',
+      'Resgate D+0 para cobrir imprevistos ou faturas',
+      'Protegido pelo FGC até R$ 250 mil',
+    ],
+    cons: [
+      'Taxa ligeiramente menor que Sofisa/Daycoval (~101% a 102% CDI)',
+      'Incide IR regressivo e IOF antes de 30 dias',
+    ],
+    bestFor: 'Dinheiro do dia a dia, caixa do mês e parte de acesso ultrarrápido da reserva.',
+  },
+  {
+    id: 'tesouro_selic',
+    name: 'Tesouro Selic (LFT)',
+    institution: 'Tesouro Nacional',
+    category: 'liquidez_imediata',
+    liquidity: 'd1',
+    lockupDays: 0,
+    cdiPercent: 100.7, // Selic ~0.10% acima do CDI
+    isTaxFree: false,
+    b3FeeOver10k: true,
+    fgcCovered: false,
+    minInvestment: 150,
+    riskLevel: 'soberano',
+    highlight: 'Investimento mais seguro do Brasil (garantia do Governo)',
+    pros: [
+      'Risco soberano (o menor risco de crédito do país)',
+      'Isento de taxa da B3 até R$ 10.000 investidos',
+      'Sem carência — resgate em 1 dia útil (D+1)',
+    ],
+    cons: [
+      'Resgate em D+1 (não cai no fim de semana/feriado)',
+      'Taxa B3 de 0,20% a.a. sobre o valor que exceder R$ 10 mil',
+    ],
+    bestFor: 'Base sólida da reserva de emergência para quem prioriza segurança máxima.',
+  },
+  {
+    id: 'cdb_daycoval_104',
+    name: 'CDB Liquidez Diária ~104% CDI',
+    institution: 'Banco Daycoval / PagBank',
+    category: 'liquidez_imediata',
+    liquidity: 'imediata_d0',
+    lockupDays: 0,
+    cdiPercent: 104,
+    isTaxFree: false,
+    fgcCovered: true,
+    minInvestment: 100,
+    riskLevel: 'baixo',
+    highlight: 'Ótima opção para diversificar bancos com liquidez D+0',
+    pros: [
+      'Instituição tradicional de médio porte com bom rating',
+      'Liquidez diária D+0 e cobertura FGC',
+      'Rendimento consistentemente acima de 100% CDI',
+    ],
+    cons: [
+      'IR regressivo e IOF nos primeiros 30 dias',
+      'Aporte mínimo pode variar conforme emissão',
+    ],
+    bestFor: 'Diversificar a reserva de emergência entre mais de um banco.',
+  },
+  {
+    id: 'lci_lca_90',
+    name: 'LCI / LCA Pós-fixada 90% CDI (Isenta IR)',
+    institution: 'Bancos Médios / C6 Invest',
+    category: 'curto_prazo_6m',
+    liquidity: 'curto_6m',
+    lockupDays: 180,
+    cdiPercent: 90,
+    isTaxFree: true,
+    fgcCovered: true,
+    minInvestment: 500,
+    riskLevel: 'baixo',
+    highlight: '0% de Imposto de Renda — vence CDBs após 6 meses',
+    pros: [
+      'Totalmente isento de Imposto de Renda e IOF para Pessoa Física',
+      '90% CDI isento equivale a ~112,5% CDI em CDB no prazo de 6–12 meses',
+      'Garantia do FGC até R$ 250 mil',
+    ],
+    cons: [
+      'Carência obrigatória mínima de 6 meses (dinheiro fica travado nesse período)',
+      'NÃO serve para reserva de emergência imediata',
+    ],
+    bestFor: 'Dinheiro que você tem certeza que não vai mexer pelos próximos 6 a 12 meses (viagem, troca de celular/carro).',
+  },
+  {
+    id: 'etf_lfts11',
+    name: 'ETF LFTS11 (Tesouro Selic em Bolsa)',
+    institution: 'B3 / Corretoras',
+    category: 'curtissimo_prazo',
+    liquidity: 'd1',
+    lockupDays: 0,
+    cdiPercent: 99.3, // ~Selic - 0.19% adm
+    isTaxFree: false,
+    fixedIrRate: 0.25,
+    exemptIof: true,
+    fgcCovered: false,
+    minInvestment: 130,
+    riskLevel: 'soberano',
+    highlight: 'ZERO IOF — vantajoso só para dinheiro que fica menos de 30 dias',
+    pros: [
+      'Não tem IOF (ideal para estacionar dinheiro por 5 a 25 dias)',
+      'Sem come-cotas e lastreado em títulos públicos Selic',
+    ],
+    cons: [
+      'IR fixo de 25% (perde para CDB/Tesouro Direto acima de 30 dias)',
+      'Precisa declarar venda em bolsa e pagar DARF se tiver lucro (ou retenção na fonte)',
+    ],
+    bestFor: 'Apenas para giro curtíssimo (< 30 dias) onde o IOF comeria o rendimento do CDB.',
+  },
+  {
+    id: 'poupanca',
+    name: 'Poupança (Referência)',
+    institution: 'Bancos Tradicionais',
+    category: 'referencia',
+    liquidity: 'imediata_d0',
+    lockupDays: 0,
+    fixedAnnualRate: 7.9, // 6.17% + TR aproximada
+    isTaxFree: true,
+    fgcCovered: true,
+    minInvestment: 1,
+    riskLevel: 'baixo',
+    highlight: 'Referência — rende muito menos que qualquer CDB 100% CDI',
+    pros: ['Isenta de IR e liquidez imediata'],
+    cons: [
+      'Só rende no dia do "aniversário" (se sacar antes perde o rendimento do mês)',
+      'Rende ~30% a 40% menos que um CDB de liquidez diária',
+    ],
+    bestFor: 'Apenas referência comparativa para mostrar quanto você ganha saindo dela.',
+  },
+];
+
+export interface SimulationResult {
+  option: InvestmentOption;
+  grossAmount: number;
+  grossProfit: number;
+  iofPaid: number;
+  irPaid: number;
+  b3FeePaid: number;
+  netProfit: number;
+  netAmount: number;
+  effectiveAnnualNetRate: number;
+  isLockedForHorizon: boolean;
+}
+
+export function simulateInvestment(
+  option: InvestmentOption,
+  principal: number,
+  days: number,
+  rates: MarketRates
+): SimulationResult {
+  const safePrincipal = Math.max(principal, 0);
+  const safeDays = Math.max(days, 1);
+  const years = safeDays / 365;
+
+  let annualGrossRate = 0;
+  if (option.fixedAnnualRate !== undefined) {
+    annualGrossRate = option.fixedAnnualRate / 100;
+  } else if (option.cdiPercent !== undefined) {
+    annualGrossRate = (rates.cdi * (option.cdiPercent / 100)) / 100;
+  }
+
+  const grossAmount = safePrincipal * Math.pow(1 + annualGrossRate, years);
+  const grossProfit = Math.max(grossAmount - safePrincipal, 0);
+
+  let iofPaid = 0;
+  if (!option.isTaxFree && !option.exemptIof && safeDays < 30) {
+    iofPaid = grossProfit * getIofRateByDays(safeDays);
+  }
+
+  const profitAfterIof = Math.max(grossProfit - iofPaid, 0);
+
+  let irPaid = 0;
+  if (!option.isTaxFree) {
+    const irRate = option.fixedIrRate ?? getIrRateByDays(safeDays);
+    irPaid = profitAfterIof * irRate;
+  }
+
+  let b3FeePaid = 0;
+  if (option.b3FeeOver10k && safePrincipal > 10000) {
+    b3FeePaid = (safePrincipal - 10000) * 0.002 * years;
+  }
+
+  const netProfit = Math.max(grossProfit - iofPaid - irPaid - b3FeePaid, 0);
+  const netAmount = safePrincipal + netProfit;
+  const effectiveAnnualNetRate =
+    safePrincipal > 0 ? (Math.pow(netAmount / safePrincipal, 1 / years) - 1) * 100 : 0;
+
+  return {
+    option,
+    grossAmount,
+    grossProfit,
+    iofPaid,
+    irPaid,
+    b3FeePaid,
+    netProfit,
+    netAmount,
+    effectiveAnnualNetRate,
+    isLockedForHorizon: option.lockupDays > safeDays,
+  };
+}
+
+export interface PersonalizedRecommendation {
+  step: number;
+  title: string;
+  subtitle: string;
+  suggestedOptionId: string;
+  targetAmount: number;
+  currentProgress: number;
+  status: 'prioridade' | 'em_andamento' | 'concluido';
+  rationale: string;
+}
+
+export function buildPersonalizedPlan(
+  monthlyMandatoryExpenses: number,
+  investments: InvestmentItem[],
+  freeSurplusThisMonth: number
+): {
+  emergencyTarget: number;
+  currentLiquidReserve: number;
+  recommendations: PersonalizedRecommendation[];
+} {
+  const baseMandatory = monthlyMandatoryExpenses > 0 ? monthlyMandatoryExpenses : 2000;
+  const emergencyTarget = baseMandatory * 6; // 6 meses de contas obrigatórias
+
+  const currentLiquidReserve = investments
+    .filter((i) => i.liquidity === 'imediata_d0' || i.liquidity === 'd1')
+    .reduce((sum, i) => sum + i.currentValue, 0);
+
+  const shortTermTotal = investments
+    .filter((i) => i.liquidity === 'curto_6m' || i.liquidity === 'medio_12m')
+    .reduce((sum, i) => sum + i.currentValue, 0);
+
+  const c6QuickCashTarget = Math.max(baseMandatory * 1, 1000);
+  const reserveReached = currentLiquidReserve >= emergencyTarget;
+
+  const recommendations: PersonalizedRecommendation[] = [
+    {
+      step: 1,
+      title: 'Caixa Rápido no C6 (1 mês de contas)',
+      subtitle: 'CDB Liquidez Diária C6 (~101,5% CDI • D+0)',
+      suggestedOptionId: 'cdb_c6_1015',
+      targetAmount: c6QuickCashTarget,
+      currentProgress: Math.min(currentLiquidReserve, c6QuickCashTarget),
+      status: currentLiquidReserve >= c6QuickCashTarget ? 'concluido' : 'prioridade',
+      rationale:
+        'Mantém 1 mês das suas contas obrigatórias rendendo todo dia dentro do próprio C6 Bank, com resgate na hora para qualquer imprevisto.',
+    },
+    {
+      step: 2,
+      title: 'Reserva de Emergência (até 6 meses)',
+      subtitle: 'CDB 105% CDI (Sofisa) ou Tesouro Selic (D+1)',
+      suggestedOptionId: 'cdb_sofisa_105',
+      targetAmount: emergencyTarget,
+      currentProgress: Math.min(currentLiquidReserve, emergencyTarget),
+      status: reserveReached
+        ? 'concluido'
+        : currentLiquidReserve >= c6QuickCashTarget
+          ? 'prioridade'
+          : 'em_andamento',
+      rationale:
+        'Protege 6 meses dos seus gastos obrigatórios com liquidez imediata/D+1 e rendimento máximo sem prender seu dinheiro.',
+    },
+    {
+      step: 3,
+      title: 'Turbine o que sobra (6 a 12 meses)',
+      subtitle: 'LCI / LCA 90% CDI — Isento de IR (carência 6m)',
+      suggestedOptionId: 'lci_lca_90',
+      targetAmount: Math.max(freeSurplusThisMonth * 6, 3000),
+      currentProgress: shortTermTotal,
+      status: reserveReached ? 'prioridade' : 'em_andamento',
+      rationale:
+        'Depois de montar sua reserva imediata, dinheiro que pode esperar 6 meses rende bem mais em LCI/LCA por não pagar Imposto de Renda.',
+    },
+  ];
+
+  return {
+    emergencyTarget,
+    currentLiquidReserve,
+    recommendations,
+  };
+}

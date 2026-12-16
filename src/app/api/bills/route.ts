@@ -1,0 +1,26 @@
+import { NextResponse } from 'next/server';
+import { getSession } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+
+export async function POST(request: Request) {
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+
+  const body = await request.json();
+  const bill = await prisma.recurringBill.create({
+    data: {
+      userId: session.userId,
+      title: String(body.title || 'Conta Fixa'),
+      amount: Number(body.amount || 0),
+      kind: String(body.kind || 'expense'),
+      category: String(body.category || 'contas'),
+      dayOfMonth: Math.min(31, Math.max(1, Number(body.dayOfMonth || 10))),
+      isMandatory: Boolean(body.isMandatory ?? true),
+      active: true,
+    },
+  });
+
+  return NextResponse.json(bill);
+}

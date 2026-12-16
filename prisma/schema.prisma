@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String          @id @default(cuid())
+  email          String          @unique
+  name           String
+  passwordHash   String
+  accountName    String          @default("C6 Bank (Principal)")
+  initialBalance Float           @default(0)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  transactions   Transaction[]
+  recurringBills RecurringBill[]
+  investments    Investment[]
+}
+
+model Transaction {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title              String
+  amount             Float
+  kind               String // "expense" | "income"
+  category           String
+  date               String // YYYY-MM-DD
+  monthKey           String // YYYY-MM
+  frequency          String // "daily" | "monthly" | "recurring" | "installment"
+  isMandatory        Boolean  @default(false)
+  isPaid             Boolean  @default(true)
+  recurringRuleId    String?
+  installmentCurrent Int?
+  installmentTotal   Int?
+  notes              String?
+  source             String   @default("manual") // "manual" | "c6_csv" | "pluggy"
+  createdAt          DateTime @default(now())
+
+  @@index([userId, monthKey])
+}
+
+model RecurringBill {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  amount      Float
+  kind        String   @default("expense")
+  category    String
+  dayOfMonth  Int      @default(10)
+  isMandatory Boolean  @default(true)
+  active      Boolean  @default(true)
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Investment {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  institution    String
+  type           String
+  amountInvested Float
+  currentValue   Float
+  rateLabel      String
+  cdiPercentage  Float?
+  isTaxFree      Boolean  @default(false)
+  liquidity      String // "imediata_d0" | "d1" | "curto_6m" | "medio_12m" | "longo"
+  startDate      String
+  maturityDate   String?
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  @@index([userId])
+}
