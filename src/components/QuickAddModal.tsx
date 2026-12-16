@@ -13,8 +13,10 @@ import {
   CATEGORY_META,
   createId,
   formatBRL,
+  formatCurrencyMask,
   formatMonthLabel,
   getTodayISO,
+  numberToCurrencyMask,
   parseBRLInput,
   shiftMonth,
 } from '../lib/format';
@@ -86,7 +88,7 @@ export function QuickAddModal({
     if (editingTransaction) {
       setKind(editingTransaction.kind);
       setTitle(editingTransaction.title);
-      setAmountStr(String(editingTransaction.amount).replace('.', ','));
+      setAmountStr(numberToCurrencyMask(editingTransaction.amount));
       setCategory(editingTransaction.category);
       setFrequency(editingTransaction.frequency);
       setIsMandatory(editingTransaction.isMandatory);
@@ -340,12 +342,11 @@ export function QuickAddModal({
               <input
                 id="qa-amount"
                 type="text"
-                inputMode="decimal"
+                inputMode="numeric"
                 placeholder="0,00"
                 value={amountStr}
-                onChange={(e) => setAmountStr(e.target.value)}
+                onChange={(e) => setAmountStr(formatCurrencyMask(e.target.value))}
                 required
-                autoFocus
                 className="font-mono-num w-full bg-transparent py-3 text-2xl font-bold text-ink placeholder:text-ink-muted focus:outline-none"
               />
             </div>

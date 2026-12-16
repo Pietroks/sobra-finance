@@ -4,7 +4,14 @@ import { useState } from 'react';
 import { Check, Pencil, Plus } from 'lucide-react';
 import { FinanceState, RecurringBill, Transaction } from '../types/finance';
 import { MonthlySummary } from '../lib/financeMath';
-import { formatBRL, formatMonthLabel, formatShortDate, parseBRLInput } from '../lib/format';
+import {
+  formatBRL,
+  formatCurrencyMask,
+  formatMonthLabel,
+  formatShortDate,
+  numberToCurrencyMask,
+  parseBRLInput,
+} from '../lib/format';
 
 interface HomeViewProps {
   state: FinanceState;
@@ -95,7 +102,7 @@ export function HomeView({
 
   function openBalanceEditor() {
     setBalanceError(null);
-    setBalanceInput(summary.currentCashBalance.toFixed(2).replace('.', ','));
+    setBalanceInput(numberToCurrencyMask(summary.currentCashBalance));
     setEditingBalance(true);
   }
 
@@ -179,12 +186,11 @@ export function HomeView({
                 <input
                   id="home-reconcile-balance"
                   type="text"
-                  inputMode="decimal"
+                  inputMode="numeric"
                   value={balanceInput}
-                  onChange={(e) => setBalanceInput(e.target.value)}
+                  onChange={(e) => setBalanceInput(formatCurrencyMask(e.target.value))}
                   placeholder="0,00"
                   className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
-                  autoFocus
                 />
               </div>
               <button

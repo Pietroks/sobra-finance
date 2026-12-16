@@ -7,8 +7,10 @@ import {
   CATEGORY_META,
   createId,
   formatBRL,
+  formatCurrencyMask,
   formatMonthLabel,
   formatShortDate,
+  numberToCurrencyMask,
   parseBRLInput,
 } from '../lib/format';
 
@@ -115,7 +117,7 @@ export function BillsView({
     setEditError(null);
     setEditingId(bill.id);
     setEditTitle(bill.title);
-    setEditAmount(String(bill.amount).replace('.', ','));
+    setEditAmount(numberToCurrencyMask(bill.amount));
     setEditDay(bill.dayOfMonth);
   }
 
@@ -198,11 +200,11 @@ export function BillsView({
               <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
               <input
                 type="text"
-                inputMode="decimal"
+                inputMode="numeric"
                 aria-label="Valor mensal (R$)"
                 placeholder="0,00"
                 value={amountStr}
-                onChange={(e) => setAmountStr(e.target.value)}
+                onChange={(e) => setAmountStr(formatCurrencyMask(e.target.value))}
                 required
                 className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
               />
@@ -308,9 +310,10 @@ export function BillsView({
                       <input
                         id={`edit-bill-amount-${bill.id}`}
                         type="text"
-                        inputMode="decimal"
+                        inputMode="numeric"
+                        placeholder="0,00"
                         value={editAmount}
-                        onChange={(e) => setEditAmount(e.target.value)}
+                        onChange={(e) => setEditAmount(formatCurrencyMask(e.target.value))}
                         className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
                       />
                     </div>

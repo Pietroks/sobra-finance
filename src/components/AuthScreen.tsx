@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { SobraMark } from './SobraLogo';
-import { parseBRLInput } from '../lib/format';
+import { formatCurrencyMask, parseBRLInput } from '../lib/format';
 
 interface AuthScreenProps {
   onAuthenticated: () => Promise<void>;
@@ -204,10 +204,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     <input
                       id="auth-balance"
                       type="text"
-                      inputMode="decimal"
+                      inputMode="numeric"
                       placeholder="0,00"
                       value={initialBalance}
-                      onChange={(e) => setInitialBalance(e.target.value)}
+                      onChange={(e) => setInitialBalance(formatCurrencyMask(e.target.value))}
                       className="font-mono-num w-full bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
                     />
                   </div>

@@ -17,9 +17,11 @@ import { InvestmentItem, InvestmentType, LiquidityTier, MarketRates } from '../t
 import {
   createId,
   formatBRL,
+  formatCurrencyMask,
   formatPercent,
   getTodayISO,
   LIQUIDITY_LABELS,
+  numberToCurrencyMask,
   parseBRLInput,
 } from '../lib/format';
 import {
@@ -65,7 +67,9 @@ export function InvestmentsView({
   const [subTab, setSubTab] = useState<InvestmentSubTab>(initialSubTab);
   const [refreshingRates, setRefreshingRates] = useState(false);
   const [simAmountStr, setSimAmountStr] = useState(() =>
-    !hideValues && freeSurplusThisMonth > 100 ? String(Math.round(freeSurplusThisMonth)) : '1000'
+    !hideValues && freeSurplusThisMonth > 100
+      ? numberToCurrencyMask(Math.round(freeSurplusThisMonth))
+      : numberToCurrencyMask(1000)
   );
   const [simDays, setSimDays] = useState(180);
 
@@ -91,9 +95,9 @@ export function InvestmentsView({
 
   useEffect(() => {
     if (hideValues) {
-      setSimAmountStr('1000');
+      setSimAmountStr(numberToCurrencyMask(1000));
     } else if (freeSurplusThisMonth > 100) {
-      setSimAmountStr(String(Math.round(freeSurplusThisMonth)));
+      setSimAmountStr(numberToCurrencyMask(Math.round(freeSurplusThisMonth)));
     }
   }, [freeSurplusThisMonth, hideValues]);
 
@@ -417,9 +421,10 @@ export function InvestmentsView({
                 <input
                   id="sim-amount"
                   type="text"
-                  inputMode="decimal"
+                  inputMode="numeric"
+                  placeholder="0,00"
                   value={simAmountStr}
-                  onChange={(e) => setSimAmountStr(e.target.value)}
+                  onChange={(e) => setSimAmountStr(formatCurrencyMask(e.target.value))}
                   className="font-mono-num w-full bg-transparent text-xl font-bold text-ink focus:outline-none"
                 />
               </div>
@@ -427,7 +432,9 @@ export function InvestmentsView({
                 {!hideValues && freeSurplusThisMonth > 100 && (
                   <button
                     type="button"
-                    onClick={() => setSimAmountStr(String(Math.round(freeSurplusThisMonth)))}
+                    onClick={() =>
+                      setSimAmountStr(numberToCurrencyMask(Math.round(freeSurplusThisMonth)))
+                    }
                     className="h-11 rounded-full bg-mint/15 px-3.5 text-xs font-bold text-mint"
                   >
                     Sobra ({formatBRL(Math.round(freeSurplusThisMonth))})
@@ -437,7 +444,7 @@ export function InvestmentsView({
                   <button
                     key={v}
                     type="button"
-                    onClick={() => setSimAmountStr(String(v))}
+                    onClick={() => setSimAmountStr(numberToCurrencyMask(v))}
                     className="h-11 rounded-full border border-hairline bg-surface-elevated px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
                   >
                     {formatBRL(v)}
@@ -586,10 +593,10 @@ export function InvestmentsView({
                   <input
                     id="inv-amount"
                     type="text"
-                    inputMode="decimal"
+                    inputMode="numeric"
                     placeholder="0,00"
                     value={amountStr}
-                    onChange={(e) => setAmountStr(e.target.value)}
+                    onChange={(e) => setAmountStr(formatCurrencyMask(e.target.value))}
                     required
                     className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
                   />
@@ -773,7 +780,7 @@ export function InvestmentsView({
                             onClick={() => {
                               setEditInvError(null);
                               setEditInvMode('balance');
-                              setEditCurrentValStr(String(inv.currentValue).replace('.', ','));
+                              setEditCurrentValStr(numberToCurrencyMask(inv.currentValue));
                             }}
                             className={`h-11 rounded-full text-xs font-bold ${
                               editInvMode === 'balance'
@@ -787,21 +794,18 @@ export function InvestmentsView({
                         <div className="flex items-center gap-2">
                           <input
                             type="text"
-                            inputMode="decimal"
+                            inputMode="numeric"
                             aria-label={
                               editInvMode === 'deposit'
                                 ? 'Valor do novo aporte (R$)'
                                 : 'Novo saldo atualizado (R$)'
                             }
                             placeholder={
-                              editInvMode === 'deposit'
-                                ? 'Valor do aporte (R$)'
-                                : 'Saldo atual (R$)'
+                              editInvMode === 'deposit' ? '0,00' : '0,00'
                             }
                             value={editCurrentValStr}
-                            onChange={(e) => setEditCurrentValStr(e.target.value)}
+                            onChange={(e) => setEditCurrentValStr(formatCurrencyMask(e.target.value))}
                             className="font-mono-num h-11 min-w-0 flex-1 rounded-xl border border-mint/50 bg-obsidian px-3 text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
-                            autoFocus
                           />
                           <button
                             type="button"

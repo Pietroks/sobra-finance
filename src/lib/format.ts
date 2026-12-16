@@ -9,6 +9,32 @@ export function formatBRL(value: number, hide = false): string {
 }
 
 /**
+ * Formata digitação estilo app de banco (centavos da direita para a esquerda):
+ * "1" -> "0,01", "1250" -> "12,50", "125000" -> "1.250,00".
+ */
+export function formatCurrencyMask(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  const cents = Number(digits);
+  if (!Number.isFinite(cents) || cents === 0) return '';
+  return (cents / 100).toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/**
+ * Converte um número (ex: 1250.5) para o formato da máscara ("1.250,50").
+ */
+export function numberToCurrencyMask(value: number): string {
+  if (!Number.isFinite(value) || value === 0) return '';
+  return Math.abs(value).toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/**
  * Converte entradas brasileiras como "3.500,50", "3500,50", "3500.50" ou "R$ 1.200" em número.
  */
 export function parseBRLInput(raw: string): number {
