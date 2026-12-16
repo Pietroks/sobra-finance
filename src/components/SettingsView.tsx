@@ -103,20 +103,15 @@ export function SettingsView({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Database className="h-4.5 w-4.5 text-sky-400" />
-            <h3 className="text-sm font-bold text-white">Backend Next.js + SQLite (Prisma)</h3>
+            <h3 className="text-sm font-bold text-white">Backend Next.js + PostgreSQL (Prisma)</h3>
           </div>
           <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
             Ativo
           </span>
         </div>
         <p className="text-xs leading-relaxed text-slate-400">
-          Seus dados ficam salvos no seu próprio backend Next.js em banco SQLite local (
-          <code className="text-slate-200">prisma/dev.db</code>), com autenticação por cookie seguro
-          HttpOnly e zero dependência de Supabase.
-        </p>
-        <p className="text-xs leading-relaxed text-slate-400">
-          Quando quiser publicar na nuvem (Vercel/Railway/VPS), basta apontar a variável{' '}
-          <code className="text-sky-300">DATABASE_URL</code> para Turso ou PostgreSQL.
+          Seus dados ficam salvos no seu próprio backend Next.js em banco PostgreSQL (Neon), com
+          autenticação por cookie seguro HttpOnly e zero dependência de Supabase.
         </p>
       </section>
 
