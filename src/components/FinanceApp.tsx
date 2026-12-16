@@ -1,8 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Home, ListOrdered, Plus, TrendingUp, User, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Home, ListOrdered, Plus, RotateCcw, TrendingUp, User, X } from 'lucide-react';
 import {
   ActiveTab,
   FinanceState,
@@ -12,12 +12,14 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
-import { getMonthKey } from '../lib/format';
+import { createId, getMonthKey } from '../lib/format';
 import { computeMonthlySummary, getMonthTransactions } from '../lib/financeMath';
 import { fetchMarketRates } from '../lib/bcbRates';
 import { MonthSelector } from './MonthSelector';
 import { HomeView } from './HomeView';
 import { AuthScreen } from './AuthScreen';
+import type { TransactionFilterMode } from './TransactionsView';
+import type { InvestmentSubTab } from './InvestmentsView';
 
 const TransactionsView = dynamic(
   () => import('./TransactionsView').then((m) => m.TransactionsView),
@@ -43,6 +45,14 @@ interface AuthUser {
   email: string;
 }
 
+interface PendingUndo {
+  label: string;
+  undo: () => void;
+  commit: () => Promise<void>;
+}
+
+const PRIVACY_STORAGE_KEY = 'sobra_hide_values_v1';
+
 export function FinanceApp() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -50,9 +60,16 @@ export function FinanceApp() {
   const [monthKey, setMonthKey] = useState<string>(() => getMonthKey());
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [movementsSubTab, setMovementsSubTab] = useState<'transactions' | 'bills'>('transactions');
+  const [txFilter, setTxFilter] = useState<TransactionFilterMode>('all');
+  const [investSubTab, setInvestSubTab] = useState<InvestmentSubTab>('suggestions');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddKind, setQuickAddKind] = useState<TransactionKind>('expense');
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [hideValues, setHideValues] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [rates, setRates] = useState<MarketRates>({
     selic: 13.75,
     cdi: 13.65,
@@ -64,6 +81,31 @@ export function FinanceApp() {
   function notifyError(message: string) {
     setErrorToast(message);
     setTimeout(() => setErrorToast((curr) => (curr === message ? null : curr)), 5000);
+  }
+
+  function scheduleUndoableDelete(entry: PendingUndo) {
+    // Se já havia uma exclusão pendente, confirma imediatamente antes de agendar a nova
+    if (undoTimerRef.current && pendingUndo) {
+      clearTimeout(undoTimerRef.current);
+      void pendingUndo.commit();
+    }
+    setPendingUndo(entry);
+    undoTimerRef.current = setTimeout(() => {
+      undoTimerRef.current = null;
+      setPendingUndo(null);
+      void entry.commit();
+    }, 5000);
+  }
+
+  function handleUndoDelete() {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    if (pendingUndo) {
+      pendingUndo.undo();
+      setPendingUndo(null);
+    }
   }
 
   const loadFinanceData = useCallback(async () => {
@@ -93,6 +135,11 @@ export function FinanceApp() {
   }, []);
 
   useEffect(() => {
+    try {
+      setHideValues(localStorage.getItem(PRIVACY_STORAGE_KEY) === '1');
+    } catch {
+      // ignore
+    }
     loadFinanceData();
     fetchMarketRates().then(setRates);
 
@@ -100,6 +147,18 @@ export function FinanceApp() {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
   }, [loadFinanceData]);
+
+  function toggleHideValues() {
+    setHideValues((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PRIVACY_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
 
   const monthTransactions = useMemo(
     () => (state ? getMonthTransactions(state, monthKey) : []),
@@ -119,21 +178,25 @@ export function FinanceApp() {
     );
   }, [monthTransactions]);
 
-  async function handleUpdateBalance(nextBalance: number) {
-    const previous = state?.initialBalance;
-    setState((prev) => (prev ? { ...prev, initialBalance: nextBalance } : prev));
+  // Concilia "Quanto tem na conta hoje" calculando initialBalance automaticamente
+  async function handleReconcileTodayBalance(targetTodayBalance: number) {
+    if (!summary || !state) return;
+    const deltaAlreadyApplied =
+      summary.incomeReceived - summary.mandatoryPaid - summary.variablePaid;
+    const nextInitialBalance = Number((targetTodayBalance - deltaAlreadyApplied).toFixed(2));
+    const previous = state.initialBalance;
+
+    setState((prev) => (prev ? { ...prev, initialBalance: nextInitialBalance } : prev));
     try {
       const res = await fetch('/api/account', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ initialBalance: nextBalance }),
+        body: JSON.stringify({ initialBalance: nextInitialBalance }),
       });
       if (!res.ok) throw new Error('failed');
     } catch {
-      if (previous !== undefined) {
-        setState((prev) => (prev ? { ...prev, initialBalance: previous } : prev));
-      }
-      notifyError('Não foi possível salvar o saldo. Alteração desfeita.');
+      setState((prev) => (prev ? { ...prev, initialBalance: previous } : prev));
+      notifyError('Não foi possível conciliar o saldo. Alteração desfeita.');
     }
   }
 
@@ -155,7 +218,10 @@ export function FinanceApp() {
     }
   }
 
-  async function handleSaveTransactions(txs: Transaction[], newRecurring?: RecurringBill) {
+  async function handleSaveTransactions(
+    txs: Transaction[],
+    newRecurring?: RecurringBill
+  ): Promise<boolean> {
     try {
       const res = await fetch('/api/transactions', {
         method: 'POST',
@@ -175,64 +241,96 @@ export function FinanceApp() {
             }
           : prev
       );
+      return true;
     } catch {
-      notifyError('Não foi possível salvar o lançamento. Verifique sua conexão.');
+      notifyError('Não foi possível salvar o lançamento.');
+      return false;
+    }
+  }
+
+  async function handleUpdateTransaction(
+    id: string,
+    patch: Partial<Transaction>
+  ): Promise<boolean> {
+    const prevTxs = state?.transactions ?? [];
+    setState((prev) =>
+      prev
+        ? {
+            ...prev,
+            transactions: prev.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+          }
+        : prev
+    );
+    try {
+      const res = await fetch(`/api/transactions/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error('failed');
+      return true;
+    } catch {
+      setState((prev) => (prev ? { ...prev, transactions: prevTxs } : prev));
+      notifyError('Não foi possível atualizar o lançamento.');
+      return false;
     }
   }
 
   async function handleTogglePaid(txId: string) {
     const target = state?.transactions.find((t) => t.id === txId);
     if (!target) return;
-    const nextPaid = !target.isPaid;
-
-    setState((prev) =>
-      prev
-        ? {
-            ...prev,
-            transactions: prev.transactions.map((t) =>
-              t.id === txId ? { ...t, isPaid: nextPaid } : t
-            ),
-          }
-        : prev
-    );
-
-    try {
-      const res = await fetch(`/api/transactions/${txId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isPaid: nextPaid }),
-      });
-      if (!res.ok) throw new Error('failed');
-    } catch {
-      setState((prev) =>
-        prev
-          ? {
-              ...prev,
-              transactions: prev.transactions.map((t) =>
-                t.id === txId ? { ...t, isPaid: target.isPaid } : t
-              ),
-            }
-          : prev
-      );
-      notifyError('Falha ao atualizar status de pagamento. Alteração desfeita.');
-    }
+    await handleUpdateTransaction(txId, { isPaid: !target.isPaid });
   }
 
-  async function handleDeleteTx(txId: string) {
-    const prevTxs = state?.transactions ?? [];
+  // Marca uma conta fixa ativa diretamente como paga na Home em 1 toque
+  async function handlePayRecurringBill(bill: RecurringBill) {
+    const dayStr = String(Math.min(bill.dayOfMonth, 28)).padStart(2, '0');
+    const tx: Transaction = {
+      id: createId('tx'),
+      title: bill.title,
+      amount: bill.amount,
+      kind: bill.kind,
+      category: bill.category,
+      date: `${monthKey}-${dayStr}`,
+      monthKey,
+      frequency: 'recurring',
+      isMandatory: bill.isMandatory,
+      isPaid: true,
+      recurringRuleId: bill.id,
+      source: 'manual',
+    };
+    await handleSaveTransactions([tx]);
+  }
+
+  function handleDeleteTx(txId: string) {
+    const target = state?.transactions.find((t) => t.id === txId);
+    if (!target) return;
+
     setState((prev) =>
       prev ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== txId) } : prev
     );
-    try {
-      const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('failed');
-    } catch {
-      setState((prev) => (prev ? { ...prev, transactions: prevTxs } : prev));
-      notifyError('Não foi possível excluir o lançamento.');
-    }
+
+    scheduleUndoableDelete({
+      label: `"${target.title}" removido`,
+      undo: () =>
+        setState((prev) =>
+          prev ? { ...prev, transactions: [target, ...prev.transactions] } : prev
+        ),
+      commit: async () => {
+        try {
+          const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('failed');
+        } catch {
+          setState((prev) =>
+            prev ? { ...prev, transactions: [target, ...prev.transactions] } : prev
+          );
+          notifyError('Não foi possível excluir o lançamento no servidor.');
+        }
+      },
+    });
   }
 
-  async function handleAddBill(bill: RecurringBill) {
+  async function handleAddBill(bill: RecurringBill): Promise<boolean> {
     try {
       const res = await fetch('/api/bills', {
         method: 'POST',
@@ -244,85 +342,73 @@ export function FinanceApp() {
       setState((prev) =>
         prev ? { ...prev, recurringBills: [created, ...prev.recurringBills] } : prev
       );
+      return true;
     } catch {
       notifyError('Erro ao salvar conta fixa.');
+      return false;
+    }
+  }
+
+  async function handleUpdateBill(id: string, patch: Partial<RecurringBill>): Promise<boolean> {
+    const prevBills = state?.recurringBills ?? [];
+    setState((prev) =>
+      prev
+        ? {
+            ...prev,
+            recurringBills: prev.recurringBills.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+          }
+        : prev
+    );
+    try {
+      const res = await fetch(`/api/bills/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error('failed');
+      return true;
+    } catch {
+      setState((prev) => (prev ? { ...prev, recurringBills: prevBills } : prev));
+      notifyError('Não foi possível atualizar a conta fixa.');
+      return false;
     }
   }
 
   async function handleToggleBillActive(id: string) {
     const target = state?.recurringBills.find((b) => b.id === id);
     if (!target) return;
-    const nextActive = !target.active;
-
-    setState((prev) =>
-      prev
-        ? {
-            ...prev,
-            recurringBills: prev.recurringBills.map((b) =>
-              b.id === id ? { ...b, active: nextActive } : b
-            ),
-          }
-        : prev
-    );
-
-    try {
-      const res = await fetch(`/api/bills/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active: nextActive }),
-      });
-      if (!res.ok) throw new Error('failed');
-    } catch {
-      setState((prev) =>
-        prev
-          ? {
-              ...prev,
-              recurringBills: prev.recurringBills.map((b) =>
-                b.id === id ? { ...b, active: target.active } : b
-              ),
-            }
-          : prev
-      );
-      notifyError('Não foi possível alterar a conta fixa.');
-    }
+    await handleUpdateBill(id, { active: !target.active });
   }
 
-  async function handleDeleteBill(id: string) {
-    const prevBills = state?.recurringBills ?? [];
-    setState((prev) =>
-      prev
-        ? { ...prev, recurringBills: prev.recurringBills.filter((b) => b.id !== id) }
-        : prev
-    );
-    try {
-      const res = await fetch(`/api/bills/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('failed');
-    } catch {
-      setState((prev) => (prev ? { ...prev, recurringBills: prevBills } : prev));
-      notifyError('Não foi possível excluir a conta fixa.');
-    }
-  }
+  function handleDeleteBill(id: string) {
+    const target = state?.recurringBills.find((b) => b.id === id);
+    if (!target) return;
 
-  async function handleMaterializeMonthBills() {
-    try {
-      const res = await fetch('/api/bills/materialize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ monthKey }),
-      });
-      if (!res.ok) throw new Error('failed');
-      const data = await res.json();
-      if (Array.isArray(data.transactions) && data.transactions.length > 0) {
+    setState((prev) =>
+      prev ? { ...prev, recurringBills: prev.recurringBills.filter((b) => b.id !== id) } : prev
+    );
+
+    scheduleUndoableDelete({
+      label: `Conta fixa "${target.title}" removida`,
+      undo: () =>
         setState((prev) =>
-          prev ? { ...prev, transactions: [...data.transactions, ...prev.transactions] } : prev
-        );
-      }
-    } catch {
-      notifyError('Erro ao lançar contas fixas deste mês.');
-    }
+          prev ? { ...prev, recurringBills: [target, ...prev.recurringBills] } : prev
+        ),
+      commit: async () => {
+        try {
+          const res = await fetch(`/api/bills/${id}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('failed');
+        } catch {
+          setState((prev) =>
+            prev ? { ...prev, recurringBills: [target, ...prev.recurringBills] } : prev
+          );
+          notifyError('Não foi possível excluir a conta fixa.');
+        }
+      },
+    });
   }
 
-  async function handleAddInvestment(item: InvestmentItem) {
+  async function handleAddInvestment(item: InvestmentItem): Promise<boolean> {
     try {
       const res = await fetch('/api/investments', {
         method: 'POST',
@@ -334,23 +420,67 @@ export function FinanceApp() {
       setState((prev) =>
         prev ? { ...prev, investments: [created, ...prev.investments] } : prev
       );
+      return true;
     } catch {
       notifyError('Não foi possível registrar o investimento.');
+      return false;
     }
   }
 
-  async function handleDeleteInvestment(id: string) {
+  async function handleUpdateInvestment(
+    id: string,
+    patch: Partial<InvestmentItem>
+  ): Promise<boolean> {
     const prevInvs = state?.investments ?? [];
+    setState((prev) =>
+      prev
+        ? {
+            ...prev,
+            investments: prev.investments.map((i) => (i.id === id ? { ...i, ...patch } : i)),
+          }
+        : prev
+    );
+    try {
+      const res = await fetch(`/api/investments/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error('failed');
+      return true;
+    } catch {
+      setState((prev) => (prev ? { ...prev, investments: prevInvs } : prev));
+      notifyError('Não foi possível atualizar o investimento.');
+      return false;
+    }
+  }
+
+  function handleDeleteInvestment(id: string) {
+    const target = state?.investments.find((i) => i.id === id);
+    if (!target) return;
+
     setState((prev) =>
       prev ? { ...prev, investments: prev.investments.filter((i) => i.id !== id) } : prev
     );
-    try {
-      const res = await fetch(`/api/investments/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('failed');
-    } catch {
-      setState((prev) => (prev ? { ...prev, investments: prevInvs } : prev));
-      notifyError('Não foi possível excluir o investimento.');
-    }
+
+    scheduleUndoableDelete({
+      label: `"${target.name}" removido da carteira`,
+      undo: () =>
+        setState((prev) =>
+          prev ? { ...prev, investments: [target, ...prev.investments] } : prev
+        ),
+      commit: async () => {
+        try {
+          const res = await fetch(`/api/investments/${id}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('failed');
+        } catch {
+          setState((prev) =>
+            prev ? { ...prev, investments: [target, ...prev.investments] } : prev
+          );
+          notifyError('Não foi possível excluir o investimento.');
+        }
+      },
+    });
   }
 
   async function handleLogout() {
@@ -373,19 +503,25 @@ export function FinanceApp() {
 
   return (
     <div className="min-h-screen bg-obsidian text-ink">
-      <MonthSelector monthKey={monthKey} onChangeMonth={setMonthKey} />
+      <MonthSelector
+        monthKey={monthKey}
+        onChangeMonth={setMonthKey}
+        hideValues={hideValues}
+        onToggleHideValues={toggleHideValues}
+        hideMonthPicker={activeTab === 'settings'}
+      />
 
       {errorToast && (
         <div
           role="alert"
           className="mx-auto mt-3 flex max-w-md items-center justify-between gap-2 px-5"
         >
-          <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-coral/35 bg-coral/10 px-3.5 py-2.5 text-xs font-semibold text-coral">
+          <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-coral/35 bg-coral/10 px-3.5 py-2 text-xs font-semibold text-coral">
             <span>{errorToast}</span>
             <button
               type="button"
               onClick={() => setErrorToast(null)}
-              className="flex h-11 w-11 -mr-2 items-center justify-center rounded-full hover:bg-coral/15"
+              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-coral/15"
               aria-label="Fechar aviso de erro"
             >
               <X className="h-4 w-4" />
@@ -400,15 +536,27 @@ export function FinanceApp() {
             state={state}
             summary={summary}
             monthTransactions={monthTransactions}
-            onUpdateInitialBalance={handleUpdateBalance}
+            existingRuleIdsInMonth={existingRuleIdsInMonth}
+            hideValues={hideValues}
+            onReconcileTodayBalance={handleReconcileTodayBalance}
             onTogglePaid={handleTogglePaid}
+            onPayRecurringBill={handlePayRecurringBill}
             onOpenQuickAdd={(kind) => {
+              setEditingTx(null);
               setQuickAddKind(kind);
               setQuickAddOpen(true);
             }}
-            onGoToInvestments={() => setActiveTab('investments')}
+            onGoToInvestSimulator={() => {
+              setInvestSubTab('simulator');
+              setActiveTab('investments');
+            }}
             onGoToBills={() => {
               setMovementsSubTab('bills');
+              setActiveTab('movements');
+            }}
+            onGoToVariableExpenses={() => {
+              setTxFilter('variable');
+              setMovementsSubTab('transactions');
               setActiveTab('movements');
             }}
           />
@@ -452,23 +600,27 @@ export function FinanceApp() {
             {movementsSubTab === 'transactions' ? (
               <TransactionsView
                 transactions={monthTransactions}
+                initialFilter={txFilter}
+                hideValues={hideValues}
                 onTogglePaid={handleTogglePaid}
-                onDelete={handleDeleteTx}
-                onImportTransactions={(txs) => handleSaveTransactions(txs)}
-                onOpenQuickAdd={() => {
-                  setQuickAddKind('expense');
+                onEdit={(tx) => {
+                  setEditingTx(tx);
+                  setQuickAddKind(tx.kind);
                   setQuickAddOpen(true);
                 }}
+                onDelete={handleDeleteTx}
+                onImportTransactions={(txs) => handleSaveTransactions(txs)}
               />
             ) : (
               <BillsView
                 bills={state.recurringBills}
                 monthKey={monthKey}
                 existingRuleIdsInMonth={existingRuleIdsInMonth}
+                hideValues={hideValues}
                 onAddBill={handleAddBill}
+                onUpdateBill={handleUpdateBill}
                 onToggleBillActive={handleToggleBillActive}
                 onDeleteBill={handleDeleteBill}
-                onMaterializeMonthBills={handleMaterializeMonthBills}
               />
             )}
           </div>
@@ -479,10 +631,16 @@ export function FinanceApp() {
             investments={state.investments}
             rates={rates}
             monthlyMandatoryExpenses={summary.mandatoryTotal}
-            freeSurplusThisMonth={summary.projectedEndOfMonth}
+            freeSurplusThisMonth={summary.availableAfterMandatory}
+            initialSubTab={investSubTab}
+            hideValues={hideValues}
             onAddInvestment={handleAddInvestment}
+            onUpdateInvestment={handleUpdateInvestment}
             onDeleteInvestment={handleDeleteInvestment}
-            onRefreshRates={() => fetchMarketRates().then(setRates)}
+            onRefreshRates={async () => {
+              const next = await fetchMarketRates();
+              setRates(next);
+            }}
           />
         )}
 
@@ -495,6 +653,26 @@ export function FinanceApp() {
           />
         )}
       </main>
+
+      {/* Toast "Desfazer" para exclusões (5s) */}
+      {pendingUndo && (
+        <div
+          role="status"
+          className="fixed bottom-24 left-0 right-0 z-40 mx-auto max-w-md px-5"
+        >
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-hairline-strong bg-surface-elevated px-4 py-2.5 shadow-2xl">
+            <span className="truncate text-xs font-semibold text-ink">{pendingUndo.label}</span>
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-mint px-3.5 text-xs font-bold text-obsidian"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Desfazer
+            </button>
+          </div>
+        </div>
+      )}
 
       <nav
         aria-label="Navegação principal"
@@ -521,7 +699,10 @@ export function FinanceApp() {
           <button
             type="button"
             aria-current={activeTab === 'movements' ? 'page' : undefined}
-            onClick={() => setActiveTab('movements')}
+            onClick={() => {
+              setTxFilter('all');
+              setActiveTab('movements');
+            }}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
               activeTab === 'movements' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
@@ -541,6 +722,7 @@ export function FinanceApp() {
             <button
               type="button"
               onClick={() => {
+                setEditingTx(null);
                 setQuickAddKind('expense');
                 setQuickAddOpen(true);
               }}
@@ -554,7 +736,10 @@ export function FinanceApp() {
           <button
             type="button"
             aria-current={activeTab === 'investments' ? 'page' : undefined}
-            onClick={() => setActiveTab('investments')}
+            onClick={() => {
+              setInvestSubTab('suggestions');
+              setActiveTab('investments');
+            }}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${
               activeTab === 'investments' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
             }`}
@@ -597,9 +782,14 @@ export function FinanceApp() {
         <QuickAddModal
           open={quickAddOpen}
           defaultKind={quickAddKind}
+          editingTransaction={editingTx}
           monthKey={monthKey}
-          onClose={() => setQuickAddOpen(false)}
+          onClose={() => {
+            setQuickAddOpen(false);
+            setEditingTx(null);
+          }}
           onSaveTransactions={handleSaveTransactions}
+          onUpdateTransaction={handleUpdateTransaction}
         />
       )}
     </div>

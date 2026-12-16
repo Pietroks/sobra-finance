@@ -25,6 +25,14 @@ export async function PATCH(
     where: { id },
     data: {
       ...(typeof body.active === 'boolean' ? { active: body.active } : {}),
+      ...(typeof body.title === 'string' && body.title.trim() ? { title: body.title.trim() } : {}),
+      ...(typeof body.amount === 'number' && Number.isFinite(body.amount)
+        ? { amount: body.amount }
+        : {}),
+      ...(typeof body.dayOfMonth === 'number' && Number.isFinite(body.dayOfMonth)
+        ? { dayOfMonth: Math.min(31, Math.max(1, Math.round(body.dayOfMonth))) }
+        : {}),
+      ...(typeof body.category === 'string' ? { category: body.category } : {}),
     },
   });
 

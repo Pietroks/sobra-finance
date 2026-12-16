@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import {
   Building2,
-  Database,
   Download,
   LogOut,
+  ShieldCheck,
   Smartphone,
   UserCheck,
 } from 'lucide-react';
@@ -82,9 +82,16 @@ export function SettingsView({
 
       <section className="space-y-3 rounded-2xl border border-hairline bg-surface p-4">
         <label htmlFor="settings-account-name" className="block text-sm font-bold text-ink">
-          Conta principal
+          Conta bancária principal
         </label>
-        <div className="flex gap-2">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await onUpdateAccountName(accountName.trim() || 'C6 Bank');
+            showToast('Nome da conta atualizado!');
+          }}
+          className="flex gap-2"
+        >
           <input
             id="settings-account-name"
             type="text"
@@ -93,32 +100,28 @@ export function SettingsView({
             className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink focus:border-mint focus:outline-none"
           />
           <button
-            type="button"
-            onClick={async () => {
-              await onUpdateAccountName(accountName.trim() || 'C6 Bank');
-              showToast('Nome da conta atualizado!');
-            }}
+            type="submit"
             className="h-11 shrink-0 rounded-full bg-mint px-5 text-xs font-bold text-obsidian"
           >
             Salvar
           </button>
-        </div>
+        </form>
       </section>
 
       <section className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
         <div className="space-y-1.5 p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-mint" />
-              <h2 className="text-sm font-bold text-ink">Backend Next.js + Neon Postgres</h2>
+              <ShieldCheck className="h-4 w-4 text-mint" />
+              <h2 className="text-sm font-bold text-ink">Sincronização na nuvem</h2>
             </div>
             <span className="rounded-full bg-mint/15 px-2.5 py-0.5 text-[10px] font-bold text-mint">
-              Ativo
+              Ativa
             </span>
           </div>
           <p className="text-xs leading-relaxed text-ink-secondary">
-            Dados salvos no seu próprio backend Next.js em PostgreSQL (Neon) com sessão por cookie
-            HttpOnly.
+            Seus lançamentos, contas fixas e investimentos ficam salvos automaticamente na sua conta
+            para acessar de qualquer aparelho.
           </p>
         </div>
 
@@ -126,15 +129,16 @@ export function SettingsView({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Building2 className="h-4 w-4 text-amber-bill" />
-              <h2 className="text-sm font-bold text-ink">C6 Bank (Open Finance)</h2>
+              <h2 className="text-sm font-bold text-ink">Importação do banco (C6 e outros)</h2>
             </div>
             <span className="rounded-full bg-amber-bill/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-bill">
-              Manual + CSV
+              Via CSV
             </span>
           </div>
           <p className="text-xs leading-relaxed text-ink-secondary">
-            Importe seu extrato CSV em <strong className="text-ink">Movimentos</strong>. Estrutura
-            pronta para Open Finance via Meu Pluggy na Fase 2.
+            Exporte o extrato ou fatura em CSV pelo app do seu banco e importe na aba{' '}
+            <strong className="text-ink">Movimentos</strong>. Conexão bancária automática pelo Open
+            Finance chegará em breve.
           </p>
         </div>
 
@@ -157,7 +161,7 @@ export function SettingsView({
         className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-hairline bg-surface text-xs font-bold text-ink hover:bg-surface-elevated"
       >
         <Download className="h-4 w-4 text-mint" />
-        Baixar backup completo (JSON)
+        Baixar cópia dos meus dados (JSON)
       </button>
     </div>
   );

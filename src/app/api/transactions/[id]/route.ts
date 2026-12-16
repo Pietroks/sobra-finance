@@ -25,8 +25,15 @@ export async function PATCH(
     where: { id },
     data: {
       ...(typeof body.isPaid === 'boolean' ? { isPaid: body.isPaid } : {}),
-      ...(typeof body.title === 'string' ? { title: body.title } : {}),
-      ...(typeof body.amount === 'number' ? { amount: body.amount } : {}),
+      ...(typeof body.title === 'string' && body.title.trim() ? { title: body.title.trim() } : {}),
+      ...(typeof body.amount === 'number' && Number.isFinite(body.amount)
+        ? { amount: body.amount }
+        : {}),
+      ...(typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date)
+        ? { date: body.date, monthKey: body.date.slice(0, 7) }
+        : {}),
+      ...(typeof body.category === 'string' ? { category: body.category } : {}),
+      ...(typeof body.isMandatory === 'boolean' ? { isMandatory: body.isMandatory } : {}),
     },
   });
 

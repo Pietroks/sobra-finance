@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Lock, Mail, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { SobraMark } from './SobraLogo';
 
 interface AuthScreenProps {
@@ -9,12 +9,13 @@ interface AuthScreenProps {
 }
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [initialBalance, setInitialBalance] = useState('3000');
-  const [seedDemo, setSeedDemo] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [initialBalance, setInitialBalance] = useState('');
+  const [seedDemo, setSeedDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -51,38 +52,25 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
       await onAuthenticated();
     } catch {
-      setError('Erro de conexão com o servidor.');
+      setError('Erro de conexão. Tente novamente em instantes.');
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-obsidian px-5 py-8">
-      <div className="w-full max-w-sm space-y-6">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-obsidian px-5 py-6">
+      <div className="w-full max-w-sm space-y-5">
         <div className="text-center">
-          <SobraMark className="mx-auto h-14 w-14" />
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink">sobra</h1>
-          <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-            Saiba exatamente quanto sobra no mês — e faça render sem prender seu dinheiro
+          <SobraMark className="mx-auto h-12 w-12" />
+          <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-ink">sobra</h1>
+          <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+            Saiba quanto sobra no mês — e faça render sem prender seu dinheiro
           </p>
         </div>
 
         <div className="rounded-3xl border border-hairline bg-surface p-5">
           <div className="mb-4 grid grid-cols-2 gap-1 rounded-full border border-hairline bg-obsidian p-1">
-            <button
-              type="button"
-              aria-pressed={mode === 'register'}
-              onClick={() => {
-                setMode('register');
-                setError(null);
-              }}
-              className={`h-11 rounded-full text-xs font-bold transition ${
-                mode === 'register' ? 'bg-mint text-obsidian' : 'text-ink-secondary hover:text-ink'
-              }`}
-            >
-              Criar conta
-            </button>
             <button
               type="button"
               aria-pressed={mode === 'login'}
@@ -95,6 +83,19 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               }`}
             >
               Entrar
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === 'register'}
+              onClick={() => {
+                setMode('register');
+                setError(null);
+              }}
+              className={`h-11 rounded-full text-xs font-bold transition ${
+                mode === 'register' ? 'bg-mint text-obsidian' : 'text-ink-secondary hover:text-ink'
+              }`}
+            >
+              Criar conta
             </button>
           </div>
 
@@ -110,16 +111,19 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           <form onSubmit={handleSubmit} className="space-y-3">
             {mode === 'register' && (
               <div>
-                <label htmlFor="auth-name" className="mb-1 block text-xs font-medium text-ink-secondary">
+                <label
+                  htmlFor="auth-name"
+                  className="mb-1 block text-xs font-medium text-ink-secondary"
+                >
                   Seu nome
                 </label>
-                <div className="flex h-11 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3">
-                  <User className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                <div className="flex h-11 items-center gap-2.5 rounded-xl border border-hairline bg-obsidian px-3 transition focus-within:border-mint">
+                  <User className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
                   <input
                     id="auth-name"
                     type="text"
                     autoComplete="name"
-                    placeholder="Ex: Pietro"
+                    placeholder="Como prefere ser chamado"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -130,11 +134,14 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             )}
 
             <div>
-              <label htmlFor="auth-email" className="mb-1 block text-xs font-medium text-ink-secondary">
+              <label
+                htmlFor="auth-email"
+                className="mb-1 block text-xs font-medium text-ink-secondary"
+              >
                 E-mail
               </label>
-              <div className="flex h-11 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3">
-                <Mail className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+              <div className="flex h-11 items-center gap-2.5 rounded-xl border border-hairline bg-obsidian px-3 transition focus-within:border-mint">
+                <Mail className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
                 <input
                   id="auth-email"
                   type="email"
@@ -149,22 +156,33 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             </div>
 
             <div>
-              <label htmlFor="auth-password" className="mb-1 block text-xs font-medium text-ink-secondary">
+              <label
+                htmlFor="auth-password"
+                className="mb-1 block text-xs font-medium text-ink-secondary"
+              >
                 Senha ou PIN
               </label>
-              <div className="flex h-11 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3">
-                <Lock className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+              <div className="flex h-11 items-center gap-2.5 rounded-xl border border-hairline bg-obsidian pl-3 pr-1 transition focus-within:border-mint">
+                <Lock className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
                 <input
                   id="auth-password"
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  placeholder="Mínimo 4 caracteres"
+                  placeholder={mode === 'login' ? 'Digite sua senha' : 'Mínimo 4 caracteres'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   minLength={4}
                   className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-ink"
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 
@@ -175,16 +193,20 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     htmlFor="auth-balance"
                     className="mb-1 block text-xs font-medium text-ink-secondary"
                   >
-                    Saldo em conta hoje (R$)
+                    Quanto você tem na conta hoje? (opcional)
                   </label>
-                  <input
-                    id="auth-balance"
-                    type="text"
-                    inputMode="decimal"
-                    value={initialBalance}
-                    onChange={(e) => setInitialBalance(e.target.value)}
-                    className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm font-bold text-ink focus:border-mint focus:outline-none"
-                  />
+                  <div className="flex h-11 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3 transition focus-within:border-mint">
+                    <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
+                    <input
+                      id="auth-balance"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={initialBalance}
+                      onChange={(e) => setInitialBalance(e.target.value)}
+                      className="font-mono-num w-full bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 <label
@@ -198,7 +220,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     onChange={(e) => setSeedDemo(e.target.checked)}
                     className="h-4 w-4 accent-mint"
                   />
-                  Começar com exemplos de contas fixas e CDB C6
+                  Preencher com contas de exemplo para testar
                 </label>
               </>
             )}
@@ -206,10 +228,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             <button
               type="submit"
               disabled={loading}
-              className="mt-2 h-12 w-full rounded-full bg-mint text-sm font-bold text-obsidian transition hover:brightness-105 disabled:opacity-60"
+              className="mt-1 h-12 w-full rounded-full bg-mint text-sm font-bold text-obsidian transition hover:brightness-105 disabled:opacity-60"
             >
               {loading
-                ? 'Carregando...'
+                ? 'Aguarde...'
                 : mode === 'register'
                   ? 'Criar minha conta'
                   : 'Entrar no Sobra'}
@@ -218,7 +240,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </div>
 
         <p className="text-center text-[11px] text-ink-muted">
-          Backend próprio em Next.js + PostgreSQL (Neon). Seus dados ficam salvos só no seu banco.
+          Seus dados financeiros ficam salvos com segurança e acessíveis no celular ou computador.
         </p>
       </div>
     </div>

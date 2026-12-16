@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus, Trash2, CheckCheck } from 'lucide-react';
+import { Pencil, Plus, Trash2, Check, X } from 'lucide-react';
 import { ExpenseCategory, RecurringBill } from '../types/finance';
 import { CATEGORY_META, createId, formatBRL } from '../lib/format';
 
@@ -9,50 +9,55 @@ interface BillsViewProps {
   bills: RecurringBill[];
   monthKey: string;
   existingRuleIdsInMonth: Set<string>;
-  onAddBill: (bill: RecurringBill) => void;
+  hideValues: boolean;
+  onAddBill: (bill: RecurringBill) => Promise<boolean>;
+  onUpdateBill: (id: string, patch: Partial<RecurringBill>) => Promise<boolean>;
   onToggleBillActive: (id: string) => void;
   onDeleteBill: (id: string) => void;
-  onMaterializeMonthBills: () => void;
 }
 
-const BILL_CATEGORIES: ExpenseCategory[] = [
-  'moradia',
-  'cartao',
-  'contas',
-  'assinaturas',
-  'educacao',
-  'saude',
-  'transporte',
-  'outros',
-];
+const TOP_BILL_CATEGORIES: ExpenseCategory[] = ['moradia', 'cartao', 'contas', 'assinaturas'];
 
 export function BillsView({
   bills,
   existingRuleIdsInMonth,
+  hideValues,
   onAddBill,
+  onUpdateBill,
   onToggleBillActive,
   onDeleteBill,
-  onMaterializeMonthBills,
 }: BillsViewProps) {
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState('');
   const [amountStr, setAmountStr] = useState('');
   const [dayOfMonth, setDayOfMonth] = useState(10);
   const [category, setCategory] = useState<ExpenseCategory>('contas');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editAmount, setEditAmount] = useState('');
+  const [editDay, setEditDay] = useState(10);
 
   const activeBills = bills.filter((b) => b.active);
   const totalMonthlyMandatory = activeBills
     .filter((b) => b.kind === 'expense' && b.isMandatory)
     .reduce((sum, b) => sum + b.amount, 0);
 
-  const missingCount = activeBills.filter((b) => !existingRuleIdsInMonth.has(b.id)).length;
-
-  function handleAdd(e: React.FormEvent) {
+  async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    const amount = Number(amountStr.replace(',', '.'));
-    if (!title.trim() || !Number.isFinite(amount) || amount <= 0) return;
+    setFormError(null);
+    const amount = Number(amountStr.replace(/\./g, '').replace(',', '.'));
+    if (!title.trim()) {
+      setFormError('Informe o nome da conta fixa.');
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setFormError('Informe um valor mensal maior que zero.');
+      return;
+    }
 
-    onAddBill({
+    const ok = await onAddBill({
       id: createId('rec'),
       title: title.trim(),
       amount,
@@ -63,9 +68,31 @@ export function BillsView({
       active: true,
     });
 
-    setTitle('');
-    setAmountStr('');
-    setShowForm(false);
+    if (ok) {
+      setTitle('');
+      setAmountStr('');
+      setShowForm(false);
+    } else {
+      setFormError('Erro ao salvar conta fixa. Tente novamente.');
+    }
+  }
+
+  function startEdit(bill: RecurringBill) {
+    setEditingId(bill.id);
+    setEditTitle(bill.title);
+    setEditAmount(String(bill.amount).replace('.', ','));
+    setEditDay(bill.dayOfMonth);
+  }
+
+  async function saveEdit(id: string) {
+    const amount = Number(editAmount.replace(/\./g, '').replace(',', '.'));
+    if (!editTitle.trim() || !Number.isFinite(amount) || amount <= 0) return;
+    await onUpdateBill(id, {
+      title: editTitle.trim(),
+      amount,
+      dayOfMonth: Math.min(31, Math.max(1, editDay)),
+    });
+    setEditingId(null);
   }
 
   return (
@@ -77,30 +104,24 @@ export function BillsView({
               Total fixo obrigatório / mês
             </span>
             <p className="font-mono-num mt-1.5 text-3xl font-bold text-amber-bill">
-              {formatBRL(totalMonthlyMandatory)}
+              {formatBRL(totalMonthlyMandatory, hideValues)}
+            </p>
+            <p className="mt-1 text-[11px] text-ink-secondary">
+              Contas ativas aparecem automaticamente na Home para marcar como pagas.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setShowForm((v) => !v)}
-            className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
+            onClick={() => {
+              setFormError(null);
+              setShowForm((v) => !v);
+            }}
+            className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
           >
             <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             Fixa
           </button>
         </div>
-
-        {missingCount > 0 && (
-          <button
-            type="button"
-            onClick={onMaterializeMonthBills}
-            className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-mint/35 bg-mint/10 text-xs font-bold text-mint hover:bg-mint/15"
-          >
-            <CheckCheck className="h-4 w-4" />
-            Lançar {missingCount} conta{missingCount > 1 ? 's' : ''} pendente
-            {missingCount > 1 ? 's' : ''} neste mês
-          </button>
-        )}
       </div>
 
       {showForm && (
@@ -109,6 +130,11 @@ export function BillsView({
           className="space-y-3 rounded-2xl border border-hairline bg-surface p-4"
         >
           <h3 className="text-sm font-bold text-ink">Nova conta fixa</h3>
+          {formError && (
+            <div role="alert" className="rounded-xl border border-coral/35 bg-coral/10 px-3 py-2 text-xs font-semibold text-coral">
+              {formError}
+            </div>
+          )}
           <input
             type="text"
             aria-label="Nome da conta fixa"
@@ -119,17 +145,20 @@ export function BillsView({
             className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
           />
           <div className="grid grid-cols-2 gap-2.5">
-            <input
-              type="text"
-              inputMode="decimal"
-              aria-label="Valor mensal (R$)"
-              placeholder="Valor mensal (R$)"
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              required
-              className="font-mono-num h-11 rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-            />
-            <div className="flex h-11 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3">
+            <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+              <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label="Valor mensal (R$)"
+                placeholder="0,00"
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+                required
+                className="font-mono-num w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+              />
+            </div>
+            <div className="flex h-11 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
               <label htmlFor="bill-day" className="text-xs text-ink-secondary">
                 Dia:
               </label>
@@ -145,14 +174,14 @@ export function BillsView({
             </div>
           </div>
 
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
-            {BILL_CATEGORIES.map((c) => (
+          <div className="flex flex-wrap gap-2">
+            {TOP_BILL_CATEGORIES.map((c) => (
               <button
                 key={c}
                 type="button"
                 aria-pressed={category === c}
                 onClick={() => setCategory(c)}
-                className={`h-11 shrink-0 rounded-full px-3.5 text-xs font-semibold ${
+                className={`h-11 rounded-full px-3.5 text-xs font-semibold ${
                   category === c
                     ? 'bg-ink text-obsidian'
                     : 'border border-hairline bg-surface-elevated text-ink-secondary'
@@ -176,6 +205,59 @@ export function BillsView({
         {bills.map((bill) => {
           const cat = CATEGORY_META[bill.category];
           const inMonth = existingRuleIdsInMonth.has(bill.id);
+          const isEditing = editingId === bill.id;
+
+          if (isEditing) {
+            return (
+              <div key={bill.id} className="space-y-2.5 p-4">
+                <input
+                  type="text"
+                  aria-label="Editar nome da conta"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Editar valor da conta"
+                    value={editAmount}
+                    onChange={(e) => setEditAmount(e.target.value)}
+                    className="font-mono-num h-11 rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    aria-label="Editar dia de vencimento"
+                    value={editDay}
+                    onChange={(e) => setEditDay(Number(e.target.value) || 10)}
+                    className="font-mono-num h-11 rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="flex h-11 items-center gap-1 rounded-full border border-hairline bg-surface-elevated px-4 text-xs font-semibold text-ink-secondary"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => saveEdit(bill.id)}
+                    className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Salvar
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
           return (
             <div
               key={bill.id}
@@ -191,21 +273,29 @@ export function BillsView({
                 <p className="mt-0.5 text-[11px] text-ink-secondary">
                   {cat.label} • Dia {bill.dayOfMonth} •{' '}
                   {inMonth ? (
-                    <span className="text-mint">No mês atual</span>
+                    <span className="text-mint">Lançada no mês</span>
                   ) : (
-                    <span className="text-amber-bill">Prevista</span>
+                    <span className="text-amber-bill">Ativa na Home</span>
                   )}
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
-                <span className="font-mono-num text-sm font-semibold text-ink">
-                  {formatBRL(bill.amount)}
+              <div className="flex shrink-0 items-center gap-0.5">
+                <span className="font-mono-num mr-1 text-sm font-semibold text-ink">
+                  {formatBRL(bill.amount, hideValues)}
                 </span>
                 <button
                   type="button"
+                  onClick={() => startEdit(bill)}
+                  className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-ink"
+                  aria-label={`Editar ${bill.title}`}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => onToggleBillActive(bill.id)}
-                  className={`h-11 rounded-full px-3 text-[11px] font-bold ${
+                  className={`h-11 rounded-full px-2.5 text-[11px] font-bold ${
                     bill.active
                       ? 'border border-mint/30 bg-mint/10 text-mint'
                       : 'border border-hairline bg-surface-elevated text-ink-secondary'
@@ -216,7 +306,7 @@ export function BillsView({
                 <button
                   type="button"
                   onClick={() => onDeleteBill(bill.id)}
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-coral"
+                  className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-coral"
                   aria-label={`Excluir ${bill.title}`}
                 >
                   <Trash2 className="h-4 w-4" />

@@ -1,14 +1,17 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Lock,
+  Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
   Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { InvestmentItem, InvestmentType, LiquidityTier, MarketRates } from '../types/finance';
 import { createId, formatBRL, formatPercent, getTodayISO, LIQUIDITY_LABELS } from '../lib/format';
@@ -18,25 +21,26 @@ import {
   simulateInvestment,
 } from '../lib/investmentResearch';
 
+export type InvestmentSubTab = 'suggestions' | 'simulator' | 'portfolio';
+
 interface InvestmentsViewProps {
   investments: InvestmentItem[];
   rates: MarketRates;
   monthlyMandatoryExpenses: number;
   freeSurplusThisMonth: number;
-  onAddInvestment: (item: InvestmentItem) => void;
+  initialSubTab?: InvestmentSubTab;
+  hideValues: boolean;
+  onAddInvestment: (item: InvestmentItem) => Promise<boolean>;
+  onUpdateInvestment: (id: string, patch: Partial<InvestmentItem>) => Promise<boolean>;
   onDeleteInvestment: (id: string) => void;
-  onRefreshRates: () => void;
+  onRefreshRates: () => Promise<void>;
 }
 
-type SubTab = 'suggestions' | 'simulator' | 'portfolio';
-
 const HORIZON_OPTIONS = [
-  { days: 15, label: '15 dias' },
   { days: 30, label: '30 dias' },
   { days: 90, label: '3 meses' },
   { days: 180, label: '6 meses' },
   { days: 365, label: '1 ano' },
-  { days: 730, label: '2 anos' },
 ];
 
 export function InvestmentsView({
@@ -44,13 +48,17 @@ export function InvestmentsView({
   rates,
   monthlyMandatoryExpenses,
   freeSurplusThisMonth,
+  initialSubTab = 'suggestions',
+  hideValues,
   onAddInvestment,
+  onUpdateInvestment,
   onDeleteInvestment,
   onRefreshRates,
 }: InvestmentsViewProps) {
-  const [subTab, setSubTab] = useState<SubTab>('suggestions');
+  const [subTab, setSubTab] = useState<InvestmentSubTab>(initialSubTab);
+  const [refreshingRates, setRefreshingRates] = useState(false);
   const [simAmountStr, setSimAmountStr] = useState(() =>
-    String(freeSurplusThisMonth > 200 ? Math.round(freeSurplusThisMonth) : 1000)
+    String(freeSurplusThisMonth > 100 ? Math.round(freeSurplusThisMonth) : 1000)
   );
   const [simDays, setSimDays] = useState(180);
 
@@ -63,6 +71,19 @@ export function InvestmentsView({
   const [liquidity, setLiquidity] = useState<LiquidityTier>('imediata_d0');
   const [isTaxFree, setIsTaxFree] = useState(false);
 
+  const [editingInvId, setEditingInvId] = useState<string | null>(null);
+  const [editCurrentValStr, setEditCurrentValStr] = useState('');
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
+
+  useEffect(() => {
+    if (freeSurplusThisMonth > 100) {
+      setSimAmountStr(String(Math.round(freeSurplusThisMonth)));
+    }
+  }, [freeSurplusThisMonth]);
+
   const totalCurrent = investments.reduce((s, i) => s + i.currentValue, 0);
   const totalInvested = investments.reduce((s, i) => s + i.amountInvested, 0);
   const totalGain = totalCurrent - totalInvested;
@@ -72,7 +93,7 @@ export function InvestmentsView({
     [monthlyMandatoryExpenses, investments, freeSurplusThisMonth]
   );
 
-  const simAmount = Math.max(0, Number(simAmountStr.replace(',', '.')) || 0);
+  const simAmount = Math.max(0, Number(simAmountStr.replace(/\./g, '').replace(',', '.')) || 0);
 
   const simulationRows = useMemo(() => {
     return RESEARCHED_INVESTMENTS.map((opt) => simulateInvestment(opt, simAmount, simDays, rates))
@@ -84,12 +105,18 @@ export function InvestmentsView({
       });
   }, [simAmount, simDays, rates]);
 
-  function handleSaveInvestment(e: React.FormEvent) {
+  async function handleRefreshClick() {
+    setRefreshingRates(true);
+    await onRefreshRates();
+    setRefreshingRates(false);
+  }
+
+  async function handleSaveInvestment(e: React.FormEvent) {
     e.preventDefault();
-    const val = Number(amountStr.replace(',', '.'));
+    const val = Number(amountStr.replace(/\./g, '').replace(',', '.'));
     if (!name.trim() || !Number.isFinite(val) || val <= 0) return;
 
-    onAddInvestment({
+    const ok = await onAddInvestment({
       id: createId('inv'),
       name: name.trim(),
       institution: institution.trim() || 'Banco',
@@ -102,10 +129,19 @@ export function InvestmentsView({
       startDate: getTodayISO(),
     });
 
-    setName('');
-    setAmountStr('');
-    setShowAddForm(false);
-    setSubTab('portfolio');
+    if (ok) {
+      setName('');
+      setAmountStr('');
+      setShowAddForm(false);
+      setSubTab('portfolio');
+    }
+  }
+
+  async function handleSaveCurrentValue(id: string) {
+    const val = Number(editCurrentValStr.replace(/\./g, '').replace(',', '.'));
+    if (!Number.isFinite(val) || val < 0) return;
+    await onUpdateInvestment(id, { currentValue: val });
+    setEditingInvId(null);
   }
 
   return (
@@ -117,21 +153,28 @@ export function InvestmentsView({
               Patrimônio investido
             </span>
             <h1 className="font-mono-num mt-1.5 text-3xl font-bold text-ink">
-              {formatBRL(totalCurrent)}
+              {formatBRL(totalCurrent, hideValues)}
             </h1>
             {totalGain !== 0 && (
-              <p className="font-mono-num mt-1 text-xs font-semibold text-mint">
+              <p
+                className={`font-mono-num mt-1 text-xs font-semibold ${
+                  totalGain >= 0 ? 'text-mint' : 'text-coral'
+                }`}
+              >
                 {totalGain >= 0 ? '+' : ''}
-                {formatBRL(totalGain)} acumulado
+                {formatBRL(totalGain, hideValues)} acumulado
               </p>
             )}
           </div>
           <button
             type="button"
-            onClick={onRefreshRates}
-            className="flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
+            disabled={refreshingRates}
+            onClick={handleRefreshClick}
+            className="flex h-11 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink disabled:opacity-60"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-mint" />
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-mint ${refreshingRates ? 'animate-spin' : ''}`}
+            />
             BCB {rates.source === 'bcb_live' ? 'Ao vivo' : 'Ref.'}
           </button>
         </div>
@@ -146,7 +189,9 @@ export function InvestmentsView({
             </p>
           </div>
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">CDI</p>
+            <p className="text-[10px] font-medium uppercase tracking-wider text-ink-secondary">
+              CDI
+            </p>
             <p className="font-mono-num mt-0.5 text-xs font-bold text-mint">
               {formatPercent(rates.cdi)}
             </p>
@@ -195,7 +240,9 @@ export function InvestmentsView({
             <h2 className="text-sm font-bold text-ink">Plano sem prender seu dinheiro</h2>
             <p className="mt-1 text-xs text-ink-secondary">
               Meta de reserva líquida (6× obrigatórias):{' '}
-              <strong className="font-mono-num text-ink">{formatBRL(plan.emergencyTarget)}</strong>
+              <strong className="font-mono-num text-ink">
+                {formatBRL(plan.emergencyTarget, hideValues)}
+              </strong>
             </p>
 
             <div className="mt-4 divide-y divide-hairline">
@@ -236,15 +283,13 @@ export function InvestmentsView({
                     <div className="mt-2.5">
                       <div className="mb-1 flex justify-between text-[11px]">
                         <span className="font-mono-num text-ink-secondary">
-                          {formatBRL(rec.currentProgress)} / {formatBRL(rec.targetAmount)}
+                          {formatBRL(rec.currentProgress, hideValues)} /{' '}
+                          {formatBRL(rec.targetAmount, hideValues)}
                         </span>
                         <span className="font-mono-num font-bold text-ink">{pct}%</span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
-                        <div
-                          className="h-full rounded-full bg-mint"
-                          style={{ width: `${pct}%` }}
-                        />
+                        <div className="h-full rounded-full bg-mint" style={{ width: `${pct}%` }} />
                       </div>
                     </div>
                   </div>
@@ -321,16 +366,28 @@ export function InvestmentsView({
               >
                 Valor para simular (R$)
               </label>
-              <input
-                id="sim-amount"
-                type="text"
-                inputMode="decimal"
-                value={simAmountStr}
-                onChange={(e) => setSimAmountStr(e.target.value)}
-                className="font-mono-num h-12 w-full rounded-xl border border-hairline bg-obsidian px-4 text-xl font-bold text-ink focus:border-mint focus:outline-none"
-              />
+              <div className="flex h-12 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-4 focus-within:border-mint">
+                <span className="font-mono-num text-sm font-bold text-ink-muted">R$</span>
+                <input
+                  id="sim-amount"
+                  type="text"
+                  inputMode="decimal"
+                  value={simAmountStr}
+                  onChange={(e) => setSimAmountStr(e.target.value)}
+                  className="font-mono-num w-full bg-transparent text-xl font-bold text-ink focus:outline-none"
+                />
+              </div>
               <div className="mt-2.5 flex flex-wrap gap-2">
-                {[500, 1000, 3000, 5000].map((v) => (
+                {freeSurplusThisMonth > 100 && (
+                  <button
+                    type="button"
+                    onClick={() => setSimAmountStr(String(Math.round(freeSurplusThisMonth)))}
+                    className="h-11 rounded-full bg-mint/15 px-3.5 text-xs font-bold text-mint"
+                  >
+                    Sobra ({formatBRL(Math.round(freeSurplusThisMonth), hideValues)})
+                  </button>
+                )}
+                {[500, 1000, 5000].map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -340,15 +397,6 @@ export function InvestmentsView({
                     {formatBRL(v)}
                   </button>
                 ))}
-                {freeSurplusThisMonth > 100 && (
-                  <button
-                    type="button"
-                    onClick={() => setSimAmountStr(String(Math.round(freeSurplusThisMonth)))}
-                    className="h-11 rounded-full bg-mint/15 px-3.5 text-xs font-bold text-mint"
-                  >
-                    Sobra ({formatBRL(Math.round(freeSurplusThisMonth))})
-                  </button>
-                )}
               </div>
             </div>
 
@@ -356,7 +404,7 @@ export function InvestmentsView({
               <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
                 Prazo pretendido
               </span>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-1.5">
                 {HORIZON_OPTIONS.map((h) => (
                   <button
                     key={h.days}
@@ -404,10 +452,10 @@ export function InvestmentsView({
 
                   <div className="text-right">
                     <p className="font-mono-num text-sm font-bold text-mint">
-                      +{formatBRL(row.netProfit)}
+                      +{formatBRL(row.netProfit, hideValues)}
                     </p>
                     <p className="font-mono-num text-[11px] text-ink-secondary">
-                      {formatBRL(row.netAmount)}
+                      {formatBRL(row.netAmount, hideValues)}
                     </p>
                   </div>
                 </div>
@@ -419,9 +467,9 @@ export function InvestmentsView({
                       {formatPercent(row.effectiveAnnualNetRate)}
                     </strong>
                   </span>
-                  {row.irPaid > 0 && <span>IR: −{formatBRL(row.irPaid)}</span>}
+                  {row.irPaid > 0 && <span>IR: −{formatBRL(row.irPaid, hideValues)}</span>}
                   {row.iofPaid > 0 && (
-                    <span className="text-amber-bill">IOF: −{formatBRL(row.iofPaid)}</span>
+                    <span className="text-amber-bill">IOF: −{formatBRL(row.iofPaid, hideValues)}</span>
                   )}
                   {row.option.isTaxFree && <span className="text-mint">Isento IR/IOF</span>}
                 </div>
@@ -561,33 +609,83 @@ export function InvestmentsView({
             <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
               {investments.map((inv) => {
                 const liq = LIQUIDITY_LABELS[inv.liquidity];
+                const isEditing = editingInvId === inv.id;
+
                 return (
-                  <div key={inv.id} className="flex items-center justify-between p-4">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-bold text-ink">{inv.name}</p>
-                        <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
-                          {liq.short}
-                        </span>
+                  <div key={inv.id} className="p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-bold text-ink">{inv.name}</p>
+                          <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
+                            {liq.short}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-ink-secondary">
+                          {inv.institution} • {inv.rateLabel} {inv.isTaxFree ? '• Isento IR' : ''}
+                        </p>
                       </div>
-                      <p className="mt-0.5 text-xs text-ink-secondary">
-                        {inv.institution} • {inv.rateLabel} {inv.isTaxFree ? '• Isento IR' : ''}
-                      </p>
+
+                      <div className="flex items-center gap-0.5">
+                        <span className="font-mono-num mr-1 text-sm font-bold text-mint">
+                          {formatBRL(inv.currentValue, hideValues)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingInvId(inv.id);
+                            setEditCurrentValStr(String(inv.currentValue).replace('.', ','));
+                          }}
+                          className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-ink"
+                          aria-label={`Atualizar valor atual de ${inv.name}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteInvestment(inv.id)}
+                          className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-coral"
+                          aria-label={`Excluir ${inv.name}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
-                      <span className="font-mono-num text-sm font-bold text-mint">
-                        {formatBRL(inv.currentValue)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteInvestment(inv.id)}
-                        className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface-elevated hover:text-coral"
-                        aria-label={`Excluir ${inv.name}`}
+                    {isEditing && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          handleSaveCurrentValue(inv.id);
+                        }}
+                        className="mt-3 flex items-center gap-2"
                       >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label="Novo saldo atualizado do investimento"
+                          value={editCurrentValStr}
+                          onChange={(e) => setEditCurrentValStr(e.target.value)}
+                          className="font-mono-num h-11 flex-1 rounded-xl border border-mint/50 bg-obsidian px-3 text-sm font-bold text-ink focus:outline-none"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditingInvId(null)}
+                          className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary"
+                          aria-label="Cancelar"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="submit"
+                          className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian"
+                        >
+                          <Check className="h-4 w-4" />
+                          Atualizar
+                        </button>
+                      </form>
+                    )}
                   </div>
                 );
               })}

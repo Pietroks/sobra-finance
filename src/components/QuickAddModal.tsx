@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { X, Repeat, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { X, Repeat, ShieldAlert, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   ExpenseCategory,
   ExpenseFrequency,
@@ -14,18 +14,23 @@ import { CATEGORY_META, createId, getTodayISO, shiftMonth } from '../lib/format'
 interface QuickAddModalProps {
   open: boolean;
   defaultKind?: TransactionKind;
+  editingTransaction?: Transaction | null;
   monthKey: string;
   onClose: () => void;
-  onSaveTransactions: (txs: Transaction[], newRecurring?: RecurringBill) => void;
+  onSaveTransactions: (txs: Transaction[], newRecurring?: RecurringBill) => Promise<boolean>;
+  onUpdateTransaction?: (id: string, patch: Partial<Transaction>) => Promise<boolean>;
 }
 
-const EXPENSE_CATEGORIES: ExpenseCategory[] = [
+const TOP_EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'alimentacao',
   'cartao',
   'contas',
+  'transporte',
+];
+
+const MORE_EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'moradia',
   'assinaturas',
-  'transporte',
   'saude',
   'lazer',
   'educacao',
@@ -37,9 +42,11 @@ const INCOME_CATEGORIES: ExpenseCategory[] = ['salario', 'renda_extra'];
 export function QuickAddModal({
   open,
   defaultKind = 'expense',
+  editingTransaction = null,
   monthKey,
   onClose,
   onSaveTransactions,
+  onUpdateTransaction,
 }: QuickAddModalProps) {
   const [kind, setKind] = useState<TransactionKind>(defaultKind);
   const [title, setTitle] = useState('');
@@ -55,27 +62,53 @@ export function QuickAddModal({
     const today = getTodayISO();
     return today.startsWith(monthKey) ? today : `${monthKey}-10`;
   });
+  const [showAllCategories, setShowAllCategories] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  // Sincroniza tipo e data sempre que o modal abrir ou o mês mudar
+  const isEditing = Boolean(editingTransaction);
+
   useEffect(() => {
     if (!open) return;
+    setFormError(null);
+    setSaving(false);
+
+    if (editingTransaction) {
+      setKind(editingTransaction.kind);
+      setTitle(editingTransaction.title);
+      setAmountStr(String(editingTransaction.amount).replace('.', ','));
+      setCategory(editingTransaction.category);
+      setFrequency(editingTransaction.frequency);
+      setIsMandatory(editingTransaction.isMandatory);
+      setIsPaid(editingTransaction.isPaid);
+      setDate(editingTransaction.date);
+      setShowAllCategories(MORE_EXPENSE_CATEGORIES.includes(editingTransaction.category));
+      setShowAdvanced(true);
+      return;
+    }
+
     setKind(defaultKind);
+    setTitle('');
+    setAmountStr('');
     setCategory(defaultKind === 'income' ? 'salario' : 'alimentacao');
     setIsMandatory(false);
     setFrequency('daily');
+    setInstallments(2);
     setIsPaid(true);
+    setShowAllCategories(false);
+    setShowAdvanced(false);
     const today = getTodayISO();
     setDate(today.startsWith(monthKey) ? today : `${monthKey}-10`);
-  }, [open, defaultKind, monthKey]);
+  }, [open, defaultKind, monthKey, editingTransaction]);
 
-  // Fechar com Escape + focus trap de Tab + restaurar foco ao fechar
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
 
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !saving) {
         onClose();
         return;
       }
@@ -101,11 +134,15 @@ export function QuickAddModal({
       window.removeEventListener('keydown', onKeyDown);
       previouslyFocused?.focus();
     };
-  }, [open, onClose]);
+  }, [open, onClose, saving]);
 
   if (!open) return null;
 
-  const categories = kind === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const visibleExpenseCategories = showAllCategories
+    ? [...TOP_EXPENSE_CATEGORIES, ...MORE_EXPENSE_CATEGORIES]
+    : TOP_EXPENSE_CATEGORIES;
+
+  const categories = kind === 'income' ? INCOME_CATEGORIES : visibleExpenseCategories;
 
   function handleKindSwitch(next: TransactionKind) {
     setKind(next);
@@ -115,14 +152,44 @@ export function QuickAddModal({
     }
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const numeric = Number(amountStr.replace(',', '.'));
-    if (!title.trim() || !Number.isFinite(numeric) || numeric <= 0) return;
+    setFormError(null);
 
+    const numeric = Number(amountStr.replace(/\./g, '').replace(',', '.'));
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setFormError('Informe um valor maior que zero.');
+      return;
+    }
+    if (!title.trim()) {
+      setFormError('Digite uma descrição para o lançamento.');
+      return;
+    }
+
+    setSaving(true);
     const txMonthKey = date.slice(0, 7);
     const dayOfMonth = Number(date.slice(8, 10)) || 10;
 
+    if (editingTransaction && onUpdateTransaction) {
+      const ok = await onUpdateTransaction(editingTransaction.id, {
+        title: title.trim(),
+        amount: numeric,
+        date,
+        monthKey: txMonthKey,
+        category,
+        isMandatory: kind === 'expense' ? isMandatory : false,
+        isPaid,
+      });
+      setSaving(false);
+      if (ok) {
+        onClose();
+      } else {
+        setFormError('Não foi possível atualizar. Tente novamente.');
+      }
+      return;
+    }
+
+    let ok = false;
     if (kind === 'expense' && frequency === 'installment' && installments > 1) {
       const perInstallment = Number((numeric / installments).toFixed(2));
       const created: Transaction[] = [];
@@ -145,7 +212,7 @@ export function QuickAddModal({
           source: 'manual',
         });
       }
-      onSaveTransactions(created);
+      ok = await onSaveTransactions(created);
     } else {
       let recurringRule: RecurringBill | undefined;
       if (frequency === 'recurring') {
@@ -176,12 +243,15 @@ export function QuickAddModal({
         source: 'manual',
       };
 
-      onSaveTransactions([tx], recurringRule);
+      ok = await onSaveTransactions([tx], recurringRule);
     }
 
-    setTitle('');
-    setAmountStr('');
-    onClose();
+    setSaving(false);
+    if (ok) {
+      onClose();
+    } else {
+      setFormError('Erro ao salvar. Seus dados continuam aqui — tente novamente.');
+    }
   }
 
   return (
@@ -191,19 +261,20 @@ export function QuickAddModal({
       aria-modal="true"
       aria-labelledby="quick-add-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
       <div
         ref={dialogRef}
-        className="w-full max-w-md rounded-t-3xl border border-hairline bg-surface p-5 pb-7 shadow-2xl sm:rounded-3xl safe-bottom"
+        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-hairline bg-surface p-5 pb-7 shadow-2xl sm:rounded-3xl safe-bottom"
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 id="quick-add-title" className="text-base font-bold text-ink">
-            Novo lançamento
+            {isEditing ? 'Editar lançamento' : 'Novo lançamento'}
           </h2>
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
             className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary hover:text-ink"
             aria-label="Fechar modal"
@@ -213,32 +284,41 @@ export function QuickAddModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-1.5 rounded-full border border-hairline bg-obsidian p-1">
-            <button
-              type="button"
-              onClick={() => handleKindSwitch('expense')}
-              aria-pressed={kind === 'expense'}
-              className={`h-11 rounded-full text-xs font-bold transition ${
-                kind === 'expense'
-                  ? 'bg-surface-elevated text-ink ring-1 ring-hairline'
-                  : 'text-ink-secondary hover:text-ink'
-              }`}
+          {!isEditing && (
+            <div className="grid grid-cols-2 gap-1.5 rounded-full border border-hairline bg-obsidian p-1">
+              <button
+                type="button"
+                onClick={() => handleKindSwitch('expense')}
+                aria-pressed={kind === 'expense'}
+                className={`h-11 rounded-full text-xs font-bold transition ${
+                  kind === 'expense'
+                    ? 'bg-ink text-obsidian'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                Saída / Gasto
+              </button>
+              <button
+                type="button"
+                onClick={() => handleKindSwitch('income')}
+                aria-pressed={kind === 'income'}
+                className={`h-11 rounded-full text-xs font-bold transition ${
+                  kind === 'income' ? 'bg-mint text-obsidian' : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                Entrada
+              </button>
+            </div>
+          )}
+
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-coral/35 bg-coral/10 px-3 py-2 text-xs font-semibold text-coral"
             >
-              Saída / Gasto
-            </button>
-            <button
-              type="button"
-              onClick={() => handleKindSwitch('income')}
-              aria-pressed={kind === 'income'}
-              className={`h-11 rounded-full text-xs font-bold transition ${
-                kind === 'income'
-                  ? 'bg-mint text-obsidian'
-                  : 'text-ink-secondary hover:text-ink'
-              }`}
-            >
-              Entrada
-            </button>
-          </div>
+              {formError}
+            </div>
+          )}
 
           <div>
             <label
@@ -247,28 +327,36 @@ export function QuickAddModal({
             >
               {frequency === 'installment' ? 'Valor total da compra (R$)' : 'Valor (R$)'}
             </label>
-            <input
-              id="qa-amount"
-              type="text"
-              inputMode="decimal"
-              placeholder="0,00"
-              value={amountStr}
-              onChange={(e) => setAmountStr(e.target.value)}
-              required
-              autoFocus
-              className="font-mono-num w-full rounded-2xl border border-hairline bg-obsidian px-4 py-3 text-2xl font-bold text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-            />
+            <div className="flex items-center gap-2 rounded-2xl border border-hairline bg-obsidian px-4 transition focus-within:border-mint">
+              <span className="font-mono-num text-base font-bold text-ink-muted">R$</span>
+              <input
+                id="qa-amount"
+                type="text"
+                inputMode="decimal"
+                placeholder="0,00"
+                value={amountStr}
+                onChange={(e) => setAmountStr(e.target.value)}
+                required
+                autoFocus
+                className="font-mono-num w-full bg-transparent py-3 text-2xl font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div className="col-span-2">
-              <label htmlFor="qa-title" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+              <label
+                htmlFor="qa-title"
+                className="mb-1 block text-[11px] font-medium text-ink-secondary"
+              >
                 Descrição
               </label>
               <input
                 id="qa-title"
                 type="text"
-                placeholder={kind === 'expense' ? 'Ex: Mercado, Uber, Luz...' : 'Ex: Salário, Pix...'}
+                placeholder={
+                  kind === 'expense' ? 'Ex: Mercado, Uber, Luz...' : 'Ex: Salário, Pix...'
+                }
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
@@ -276,7 +364,10 @@ export function QuickAddModal({
               />
             </div>
             <div>
-              <label htmlFor="qa-date" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+              <label
+                htmlFor="qa-date"
+                className="mb-1 block text-[11px] font-medium text-ink-secondary"
+              >
                 Data
               </label>
               <input
@@ -289,9 +380,12 @@ export function QuickAddModal({
             </div>
           </div>
 
+          {/* Categorias (4 principais + "Mais" para reduzir carga cognitiva) */}
           <div>
-            <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">Categoria</span>
-            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+            <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
+              Categoria
+            </span>
+            <div className="flex flex-wrap gap-2">
               {categories.map((cat) => {
                 const meta = CATEGORY_META[cat];
                 const active = category === cat;
@@ -302,16 +396,14 @@ export function QuickAddModal({
                     aria-pressed={active}
                     onClick={() => {
                       setCategory(cat);
-                      if (
+                      const autoMandatory =
                         cat === 'moradia' ||
                         cat === 'cartao' ||
                         cat === 'contas' ||
-                        cat === 'assinaturas'
-                      ) {
-                        setIsMandatory(true);
-                      }
+                        cat === 'assinaturas';
+                      setIsMandatory(autoMandatory);
                     }}
-                    className={`h-11 shrink-0 rounded-full px-4 text-xs font-semibold transition ${
+                    className={`h-11 rounded-full px-3.5 text-xs font-semibold transition ${
                       active
                         ? 'bg-mint text-obsidian'
                         : 'border border-hairline bg-surface-elevated text-ink-secondary hover:text-ink'
@@ -321,107 +413,134 @@ export function QuickAddModal({
                   </button>
                 );
               })}
+
+              {kind === 'expense' && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllCategories((v) => !v)}
+                  className="h-11 rounded-full border border-hairline bg-obsidian px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
+                >
+                  {showAllCategories ? 'Menos' : '+ Mais'}
+                </button>
+              )}
             </div>
           </div>
 
-          {kind === 'expense' && (
-            <div>
-              <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
-                Frequência
-              </span>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(
-                  [
-                    ['daily', 'Diário'],
-                    ['monthly', 'Mensal'],
-                    ['recurring', 'Fixo'],
-                    ['installment', 'Parcelado'],
-                  ] as const
-                ).map(([key, label]) => (
+          {/* Divulgação progressiva: Mais opções (Frequência, Obrigatória, Status) */}
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="flex h-11 w-full items-center justify-between rounded-xl border border-hairline bg-obsidian px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
+          >
+            <span>
+              Mais opções ({isMandatory ? 'Obrigatória' : 'Livre'} •{' '}
+              {isPaid ? (kind === 'income' ? 'Recebido' : 'Pago') : 'Pendente'})
+            </span>
+            {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+
+          {showAdvanced && (
+            <div className="space-y-3 rounded-2xl border border-hairline bg-obsidian/70 p-3">
+              {kind === 'expense' && !isEditing && (
+                <div>
+                  <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
+                    Repetição
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        ['daily', 'Avulso'],
+                        ['recurring', 'Fixo mensal'],
+                        ['installment', 'Parcelado'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={frequency === key}
+                        onClick={() => {
+                          setFrequency(key);
+                          if (key === 'recurring' || key === 'installment') setIsMandatory(true);
+                        }}
+                        className={`h-11 rounded-xl text-xs font-semibold transition ${
+                          frequency === key
+                            ? 'bg-ink text-obsidian'
+                            : 'border border-hairline bg-surface text-ink-secondary'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {kind === 'expense' && !isEditing && frequency === 'installment' && (
+                <div className="flex items-center justify-between rounded-xl border border-hairline bg-surface px-3.5 py-2">
+                  <label htmlFor="qa-installments" className="text-xs font-medium text-ink-secondary">
+                    Número de parcelas
+                  </label>
+                  <input
+                    id="qa-installments"
+                    type="number"
+                    min={2}
+                    max={36}
+                    value={installments}
+                    onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
+                    className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-obsidian text-center text-sm font-bold text-ink"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                {kind === 'expense' && (
                   <button
-                    key={key}
                     type="button"
-                    aria-pressed={frequency === key}
-                    onClick={() => {
-                      setFrequency(key);
-                      if (key === 'recurring' || key === 'installment') setIsMandatory(true);
-                    }}
-                    className={`h-11 rounded-xl text-xs font-semibold transition ${
-                      frequency === key
-                        ? 'bg-ink text-obsidian'
-                        : 'border border-hairline bg-obsidian text-ink-secondary'
+                    aria-pressed={isMandatory}
+                    onClick={() => setIsMandatory((v) => !v)}
+                    className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
+                      isMandatory
+                        ? 'border-amber-bill/40 bg-amber-bill/10 text-amber-bill'
+                        : 'border-hairline bg-surface text-ink-secondary'
                     }`}
                   >
-                    {label}
+                    <ShieldAlert className="h-4 w-4" />
+                    {isMandatory ? 'Obrigatória' : 'Gasto livre'}
                   </button>
-                ))}
+                )}
+
+                <button
+                  type="button"
+                  aria-pressed={isPaid}
+                  onClick={() => setIsPaid((v) => !v)}
+                  className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
+                    kind === 'income' ? 'col-span-2' : ''
+                  } ${
+                    isPaid
+                      ? 'border-mint/40 bg-mint/10 text-mint'
+                      : 'border-hairline bg-surface text-ink-secondary'
+                  }`}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {isPaid ? (kind === 'income' ? 'Já recebido' : 'Já pago') : 'Pendente'}
+                </button>
               </div>
-            </div>
-          )}
 
-          {kind === 'expense' && frequency === 'installment' && (
-            <div className="flex items-center justify-between rounded-xl border border-hairline bg-obsidian px-3.5 py-2">
-              <label htmlFor="qa-installments" className="text-xs font-medium text-ink-secondary">
-                Número de parcelas
-              </label>
-              <input
-                id="qa-installments"
-                type="number"
-                min={2}
-                max={36}
-                value={installments}
-                onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
-                className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-surface-elevated text-center text-sm font-bold text-ink"
-              />
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-2.5">
-            {kind === 'expense' && (
-              <button
-                type="button"
-                aria-pressed={isMandatory}
-                onClick={() => setIsMandatory((v) => !v)}
-                className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
-                  isMandatory
-                    ? 'border-amber-bill/40 bg-amber-bill/10 text-amber-bill'
-                    : 'border-hairline bg-obsidian text-ink-secondary'
-                }`}
-              >
-                <ShieldAlert className="h-4 w-4" />
-                {isMandatory ? 'Obrigatória' : 'Gasto livre'}
-              </button>
-            )}
-
-            <button
-              type="button"
-              aria-pressed={isPaid}
-              onClick={() => setIsPaid((v) => !v)}
-              className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
-                kind === 'income' ? 'col-span-2' : ''
-              } ${
-                isPaid
-                  ? 'border-mint/40 bg-mint/10 text-mint'
-                  : 'border-hairline bg-obsidian text-ink-secondary'
-              }`}
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              {isPaid ? (kind === 'income' ? 'Já recebido' : 'Já pago') : 'Pendente'}
-            </button>
-          </div>
-
-          {frequency === 'recurring' && (
-            <div className="flex items-center gap-2 rounded-xl border border-hairline bg-surface-elevated px-3 py-2 text-[11px] text-ink-secondary">
-              <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-bill" />
-              Entra nas suas contas fixas para descontar da sobra todo mês.
+              {!isEditing && frequency === 'recurring' && (
+                <div className="flex items-center gap-2 rounded-xl border border-hairline bg-surface px-3 py-2 text-[11px] text-ink-secondary">
+                  <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-bill" />
+                  Entra nas suas contas fixas para aparecer automaticamente todo mês.
+                </div>
+              )}
             </div>
           )}
 
           <button
             type="submit"
-            className="h-12 w-full rounded-full bg-mint text-sm font-bold text-obsidian transition hover:brightness-105 active:scale-[0.99]"
+            disabled={saving}
+            className="h-12 w-full rounded-full bg-mint text-sm font-bold text-obsidian transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
           >
-            Salvar lançamento
+            {saving ? 'Salvando...' : isEditing ? 'Salvar alterações' : 'Salvar lançamento'}
           </button>
         </form>
       </div>

@@ -1,6 +1,7 @@
 import { ExpenseCategory, LiquidityTier } from '../types/finance';
 
-export function formatBRL(value: number): string {
+export function formatBRL(value: number, hide = false): string {
+  if (hide) return 'R$ •••••';
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
