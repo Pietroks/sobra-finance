@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Repeat, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import {
   ExpenseCategory,
@@ -55,6 +55,7 @@ export function QuickAddModal({
     const today = getTodayISO();
     return today.startsWith(monthKey) ? today : `${monthKey}-10`;
   });
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   // Sincroniza tipo e data sempre que o modal abrir ou o mês mudar
   useEffect(() => {
@@ -68,14 +69,38 @@ export function QuickAddModal({
     setDate(today.startsWith(monthKey) ? today : `${monthKey}-10`);
   }, [open, defaultKind, monthKey]);
 
-  // Fechar com tecla Escape
+  // Fechar com Escape + focus trap de Tab + restaurar foco ao fechar
   useEffect(() => {
     if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     }
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      previouslyFocused?.focus();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -169,7 +194,10 @@ export function QuickAddModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-t-3xl border border-hairline bg-surface p-5 pb-7 shadow-2xl sm:rounded-3xl safe-bottom">
+      <div
+        ref={dialogRef}
+        className="w-full max-w-md rounded-t-3xl border border-hairline bg-surface p-5 pb-7 shadow-2xl sm:rounded-3xl safe-bottom"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h2 id="quick-add-title" className="text-base font-bold text-ink">
             Novo lançamento
