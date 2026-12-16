@@ -8,6 +8,25 @@ export function formatBRL(value: number, hide = false): string {
   }).format(value || 0);
 }
 
+/**
+ * Converte entradas brasileiras como "3.500,50", "3500,50", "3500.50" ou "R$ 1.200" em número.
+ */
+export function parseBRLInput(raw: string): number {
+  const cleaned = String(raw || '')
+    .replace(/[R$\s]/g, '')
+    .trim();
+  if (!cleaned) return NaN;
+  // Se contém vírgula, assume formato pt-BR (ponto = milhar, vírgula = decimal)
+  if (cleaned.includes(',')) {
+    return Number(cleaned.replace(/\./g, '').replace(',', '.'));
+  }
+  // Se contém múltiplos pontos (ex: 1.200.000) ou 3 dígitos após o ponto (ex: 3.500), trata como milhar
+  if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    return Number(cleaned.replace(/\./g, ''));
+  }
+  return Number(cleaned);
+}
+
 export function formatPercent(value: number, digits = 2): string {
   return `${value.toFixed(digits).replace('.', ',')}%`;
 }

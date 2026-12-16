@@ -200,7 +200,7 @@ export function FinanceApp() {
     }
   }
 
-  async function handleUpdateAccountName(accountName: string) {
+  async function handleUpdateAccountName(accountName: string): Promise<boolean> {
     const previous = state?.accountName;
     setState((prev) => (prev ? { ...prev, accountName } : prev));
     try {
@@ -210,11 +210,13 @@ export function FinanceApp() {
         body: JSON.stringify({ accountName }),
       });
       if (!res.ok) throw new Error('failed');
+      return true;
     } catch {
       if (previous !== undefined) {
         setState((prev) => (prev ? { ...prev, accountName: previous } : prev));
       }
       notifyError('Erro ao atualizar o nome da conta.');
+      return false;
     }
   }
 

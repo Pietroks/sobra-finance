@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Search, Trash2, Upload } from 'lucide-react';
+import { Check, Search, Trash2, Upload } from 'lucide-react';
 import { Transaction } from '../types/finance';
 import { CATEGORY_META, formatBRL, formatShortDate } from '../lib/format';
 import { parseC6Csv } from '../lib/csvC6';
@@ -204,14 +204,21 @@ export function TransactionsView({
                       )}
                     </div>
                     <p className="mt-0.5 text-[11px] text-ink-secondary">
-                      {cat.label} • {formatShortDate(tx.date)} • {tx.isPaid ? 'Pago' : 'Pendente'}
+                      {cat.label} • {formatShortDate(tx.date)} •{' '}
+                      {tx.kind === 'income'
+                        ? tx.isPaid
+                          ? 'Recebido'
+                          : 'A receber'
+                        : tx.isPaid
+                          ? 'Pago'
+                          : 'Pendente'}
                     </p>
                   </button>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-0.5">
+                <div className="flex shrink-0 items-center gap-2">
                   <span
-                    className={`font-mono-num mr-1 text-sm font-semibold ${
+                    className={`font-mono-num text-sm font-semibold ${
                       tx.kind === 'income' ? 'text-mint' : 'text-ink'
                     }`}
                   >
@@ -220,16 +227,8 @@ export function TransactionsView({
                   </span>
                   <button
                     type="button"
-                    onClick={() => onEdit(tx)}
-                    className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted transition hover:bg-surface-elevated hover:text-ink"
-                    aria-label={`Editar ${tx.title}`}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => onDelete(tx.id)}
-                    className="flex h-11 w-10 items-center justify-center rounded-full text-ink-muted transition hover:bg-surface-elevated hover:text-coral"
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-surface-elevated hover:text-coral"
                     aria-label={`Excluir ${tx.title}`}
                   >
                     <Trash2 className="h-4 w-4" />

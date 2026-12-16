@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Pencil, Plus, Trash2, Check, X } from 'lucide-react';
 import { ExpenseCategory, RecurringBill } from '../types/finance';
-import { CATEGORY_META, createId, formatBRL } from '../lib/format';
+import { CATEGORY_META, createId, formatBRL, parseBRLInput } from '../lib/format';
 
 interface BillsViewProps {
   bills: RecurringBill[];
@@ -38,6 +38,7 @@ export function BillsView({
   const [editTitle, setEditTitle] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [editDay, setEditDay] = useState(10);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const activeBills = bills.filter((b) => b.active);
   const totalMonthlyMandatory = activeBills
@@ -47,7 +48,7 @@ export function BillsView({
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
-    const amount = Number(amountStr.replace(/\./g, '').replace(',', '.'));
+    const amount = parseBRLInput(amountStr);
     if (!title.trim()) {
       setFormError('Informe o nome da conta fixa.');
       return;
@@ -78,6 +79,7 @@ export function BillsView({
   }
 
   function startEdit(bill: RecurringBill) {
+    setEditError(null);
     setEditingId(bill.id);
     setEditTitle(bill.title);
     setEditAmount(String(bill.amount).replace('.', ','));
@@ -85,14 +87,22 @@ export function BillsView({
   }
 
   async function saveEdit(id: string) {
-    const amount = Number(editAmount.replace(/\./g, '').replace(',', '.'));
-    if (!editTitle.trim() || !Number.isFinite(amount) || amount <= 0) return;
-    await onUpdateBill(id, {
+    const amount = parseBRLInput(editAmount);
+    if (!editTitle.trim() || !Number.isFinite(amount) || amount <= 0) {
+      setEditError('Informe um nome e um valor maior que zero.');
+      return;
+    }
+    setEditError(null);
+    const ok = await onUpdateBill(id, {
       title: editTitle.trim(),
       amount,
       dayOfMonth: Math.min(31, Math.max(1, editDay)),
     });
-    setEditingId(null);
+    if (ok) {
+      setEditingId(null);
+    } else {
+      setEditError('Não foi possível salvar. Tente novamente.');
+    }
   }
 
   return (
@@ -201,15 +211,29 @@ export function BillsView({
         </form>
       )}
 
-      <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
-        {bills.map((bill) => {
-          const cat = CATEGORY_META[bill.category];
-          const inMonth = existingRuleIdsInMonth.has(bill.id);
-          const isEditing = editingId === bill.id;
+      {bills.length === 0 ? (
+        <div className="rounded-2xl border border-hairline bg-surface p-8 text-center">
+          <p className="text-sm font-semibold text-ink">Nenhuma conta fixa cadastrada</p>
+          <p className="mt-1 text-xs text-ink-secondary">
+            Adicione aluguel, fatura do cartão, internet ou mensalidades para o Sobra descontar
+            automaticamente todo mês.
+          </p>
+        </div>
+      ) : (
+        <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
+          {bills.map((bill) => {
+            const cat = CATEGORY_META[bill.category];
+            const inMonth = existingRuleIdsInMonth.has(bill.id);
+            const isEditing = editingId === bill.id;
 
-          if (isEditing) {
-            return (
-              <div key={bill.id} className="space-y-2.5 p-4">
+            if (isEditing) {
+              return (
+                <div key={bill.id} className="space-y-2.5 p-4">
+                  {editError && (
+                    <p role="alert" className="text-xs font-semibold text-coral">
+                      {editError}
+                    </p>
+                  )}
                 <input
                   type="text"
                   aria-label="Editar nome da conta"
@@ -316,6 +340,7 @@ export function BillsView({
           );
         })}
       </div>
+      )}
     </div>
   );
 }

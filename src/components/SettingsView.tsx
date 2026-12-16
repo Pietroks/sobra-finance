@@ -14,7 +14,7 @@ import { FinanceState } from '../types/finance';
 interface SettingsViewProps {
   state: FinanceState;
   user: { name: string; email: string };
-  onUpdateAccountName: (name: string) => Promise<void>;
+  onUpdateAccountName: (name: string) => Promise<boolean>;
   onLogout: () => Promise<void>;
 }
 
@@ -87,8 +87,8 @@ export function SettingsView({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await onUpdateAccountName(accountName.trim() || 'C6 Bank');
-            showToast('Nome da conta atualizado!');
+            const ok = await onUpdateAccountName(accountName.trim() || 'C6 Bank');
+            if (ok) showToast('Nome da conta atualizado!');
           }}
           className="flex gap-2"
         >

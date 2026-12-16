@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { SobraMark } from './SobraLogo';
+import { parseBRLInput } from '../lib/format';
 
 interface AuthScreenProps {
   onAuthenticated: () => Promise<void>;
@@ -33,7 +34,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               name,
               email,
               password,
-              initialBalance: Number(initialBalance.replace(',', '.')) || 0,
+              initialBalance: (() => {
+                const parsed = parseBRLInput(initialBalance);
+                return Number.isFinite(parsed) ? parsed : 0;
+              })(),
               seedDemo,
             };
 
@@ -64,7 +68,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         <div className="text-center">
           <SobraMark className="mx-auto h-12 w-12" />
           <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-ink">sobra</h1>
-          <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+          <p className="mt-1 text-balance text-xs leading-relaxed text-ink-secondary">
             Saiba quanto sobra no mês — e faça render sem prender seu dinheiro
           </p>
         </div>
@@ -178,7 +182,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-ink"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-ink"
                   aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

@@ -9,7 +9,7 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
-import { CATEGORY_META, createId, getTodayISO, shiftMonth } from '../lib/format';
+import { CATEGORY_META, createId, getTodayISO, parseBRLInput, shiftMonth } from '../lib/format';
 
 interface QuickAddModalProps {
   open: boolean;
@@ -156,7 +156,7 @@ export function QuickAddModal({
     e.preventDefault();
     setFormError(null);
 
-    const numeric = Number(amountStr.replace(/\./g, '').replace(',', '.'));
+    const numeric = parseBRLInput(amountStr);
     if (!Number.isFinite(numeric) || numeric <= 0) {
       setFormError('Informe um valor maior que zero.');
       return;
@@ -343,8 +343,8 @@ export function QuickAddModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="col-span-2">
+          <div className="grid grid-cols-5 gap-2.5">
+            <div className="col-span-3">
               <label
                 htmlFor="qa-title"
                 className="mb-1 block text-[11px] font-medium text-ink-secondary"
@@ -363,7 +363,7 @@ export function QuickAddModal({
                 className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
               />
             </div>
-            <div>
+            <div className="col-span-2">
               <label
                 htmlFor="qa-date"
                 className="mb-1 block text-[11px] font-medium text-ink-secondary"
@@ -396,12 +396,14 @@ export function QuickAddModal({
                     aria-pressed={active}
                     onClick={() => {
                       setCategory(cat);
-                      const autoMandatory =
-                        cat === 'moradia' ||
-                        cat === 'cartao' ||
-                        cat === 'contas' ||
-                        cat === 'assinaturas';
-                      setIsMandatory(autoMandatory);
+                      if (!isEditing) {
+                        const autoMandatory =
+                          cat === 'moradia' ||
+                          cat === 'cartao' ||
+                          cat === 'contas' ||
+                          cat === 'assinaturas';
+                        setIsMandatory(autoMandatory);
+                      }
                     }}
                     className={`h-11 rounded-full px-3.5 text-xs font-semibold transition ${
                       active

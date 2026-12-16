@@ -14,7 +14,14 @@ import {
   X,
 } from 'lucide-react';
 import { InvestmentItem, InvestmentType, LiquidityTier, MarketRates } from '../types/finance';
-import { createId, formatBRL, formatPercent, getTodayISO, LIQUIDITY_LABELS } from '../lib/format';
+import {
+  createId,
+  formatBRL,
+  formatPercent,
+  getTodayISO,
+  LIQUIDITY_LABELS,
+  parseBRLInput,
+} from '../lib/format';
 import {
   buildPersonalizedPlan,
   RESEARCHED_INVESTMENTS,
@@ -73,6 +80,7 @@ export function InvestmentsView({
 
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
   const [editCurrentValStr, setEditCurrentValStr] = useState('');
+  const [invError, setInvError] = useState<string | null>(null);
 
   useEffect(() => {
     setSubTab(initialSubTab);
@@ -93,7 +101,7 @@ export function InvestmentsView({
     [monthlyMandatoryExpenses, investments, freeSurplusThisMonth]
   );
 
-  const simAmount = Math.max(0, Number(simAmountStr.replace(/\./g, '').replace(',', '.')) || 0);
+  const simAmount = Math.max(0, parseBRLInput(simAmountStr) || 0);
 
   const simulationRows = useMemo(() => {
     return RESEARCHED_INVESTMENTS.map((opt) => simulateInvestment(opt, simAmount, simDays, rates))
@@ -113,8 +121,12 @@ export function InvestmentsView({
 
   async function handleSaveInvestment(e: React.FormEvent) {
     e.preventDefault();
-    const val = Number(amountStr.replace(/\./g, '').replace(',', '.'));
-    if (!name.trim() || !Number.isFinite(val) || val <= 0) return;
+    setInvError(null);
+    const val = parseBRLInput(amountStr);
+    if (!name.trim() || !Number.isFinite(val) || val <= 0) {
+      setInvError('Informe o nome e um valor investido maior que zero.');
+      return;
+    }
 
     const ok = await onAddInvestment({
       id: createId('inv'),
@@ -134,14 +146,16 @@ export function InvestmentsView({
       setAmountStr('');
       setShowAddForm(false);
       setSubTab('portfolio');
+    } else {
+      setInvError('Não foi possível registrar. Tente novamente.');
     }
   }
 
   async function handleSaveCurrentValue(id: string) {
-    const val = Number(editCurrentValStr.replace(/\./g, '').replace(',', '.'));
+    const val = parseBRLInput(editCurrentValStr);
     if (!Number.isFinite(val) || val < 0) return;
-    await onUpdateInvestment(id, { currentValue: val });
-    setEditingInvId(null);
+    const ok = await onUpdateInvestment(id, { currentValue: val });
+    if (ok) setEditingInvId(null);
   }
 
   return (
@@ -500,6 +514,11 @@ export function InvestmentsView({
               onSubmit={handleSaveInvestment}
               className="space-y-3 rounded-2xl border border-hairline bg-surface p-4"
             >
+              {invError && (
+                <p role="alert" className="text-xs font-semibold text-coral">
+                  {invError}
+                </p>
+              )}
               <input
                 type="text"
                 aria-label="Nome do investimento"
