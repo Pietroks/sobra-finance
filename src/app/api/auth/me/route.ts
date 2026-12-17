@@ -16,8 +16,22 @@ export async function GET() {
       name: true,
       accountName: true,
       initialBalance: true,
+      recoveryCodeHash: true,
     },
   });
 
-  return NextResponse.json({ user: user ?? null });
+  if (!user) {
+    return NextResponse.json({ user: null });
+  }
+
+  return NextResponse.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      accountName: user.accountName,
+      initialBalance: user.initialBalance,
+      hasRecoveryCode: Boolean(user.recoveryCodeHash),
+    },
+  });
 }

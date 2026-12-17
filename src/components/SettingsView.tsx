@@ -3,7 +3,11 @@
 import { useEffect, useState } from 'react';
 import {
   Building2,
+  Check,
+  Copy,
   Download,
+  KeyRound,
+  Lock,
   LogOut,
   ShieldCheck,
   Smartphone,
@@ -13,7 +17,7 @@ import { FinanceState } from '../types/finance';
 
 interface SettingsViewProps {
   state: FinanceState;
-  user: { name: string; email: string };
+  user: { name: string; email: string; hasRecoveryCode?: boolean };
   onUpdateAccountName: (name: string) => Promise<boolean>;
   onLogout: () => Promise<void>;
 }
@@ -27,6 +31,22 @@ export function SettingsView({
   const [accountName, setAccountName] = useState(state.accountName);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
+  const [showChangePwd, setShowChangePwd] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [savingPwd, setSavingPwd] = useState(false);
+
+  const [hasRecovery, setHasRecovery] = useState(Boolean(user.hasRecoveryCode));
+  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
+  const [generatingKey, setGeneratingKey] = useState(false);
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  useEffect(() => {
+    setHasRecovery(Boolean(user.hasRecoveryCode));
+  }, [user.hasRecoveryCode]);
+
   useEffect(() => {
     setAccountName(state.accountName);
   }, [state.accountName]);
@@ -34,6 +54,72 @@ export function SettingsView({
   function showToast(msg: string) {
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg(null), 4000);
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwdError(null);
+    if (newPassword.length < 4) {
+      setPwdError('A nova senha deve ter pelo menos 4 caracteres.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError('As duas novas senhas não conferem.');
+      return;
+    }
+    setSavingPwd(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPwdError(data.error || 'Não foi possível alterar a senha.');
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowChangePwd(false);
+      showToast('Senha alterada com sucesso!');
+    } catch {
+      setPwdError('Erro de conexão. Tente novamente.');
+    } finally {
+      setSavingPwd(false);
+    }
+  }
+
+  async function handleGenerateRecoveryKey() {
+    if (generatingKey) return;
+    setGeneratingKey(true);
+    setCopiedKey(false);
+    try {
+      const res = await fetch('/api/auth/recovery-code', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok || !data.recoveryCode) {
+        showToast('Não foi possível gerar a chave agora. Tente novamente.');
+        return;
+      }
+      setGeneratedKey(String(data.recoveryCode));
+      setHasRecovery(true);
+    } catch {
+      showToast('Erro de conexão ao gerar a chave.');
+    } finally {
+      setGeneratingKey(false);
+    }
+  }
+
+  async function handleCopyRecoveryKey() {
+    if (!generatedKey) return;
+    try {
+      await navigator.clipboard.writeText(generatedKey);
+      setCopiedKey(true);
+      setTimeout(() => setCopiedKey(false), 3000);
+    } catch {
+      showToast('Selecione e copie o código manualmente.');
+    }
   }
 
   function handleExportJson() {
@@ -109,6 +195,142 @@ export function SettingsView({
             Salvar
           </button>
         </form>
+      </section>
+
+      <section className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
+        <div className="space-y-3 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-mint" />
+              <h2 className="text-sm font-bold text-ink">Alterar senha</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPwdError(null);
+                setShowChangePwd((v) => !v);
+              }}
+              className="h-11 shrink-0 rounded-full border border-hairline bg-surface-elevated px-4 text-xs font-semibold text-ink hover:bg-surface-hover"
+            >
+              {showChangePwd ? 'Fechar' : 'Alterar'}
+            </button>
+          </div>
+
+          {showChangePwd && (
+            <form onSubmit={handleChangePassword} className="space-y-2.5 pt-1">
+              {pwdError && (
+                <p role="alert" className="text-xs font-semibold text-coral">
+                  {pwdError}
+                </p>
+              )}
+              <input
+                type="password"
+                autoComplete="current-password"
+                aria-label="Senha atual"
+                placeholder="Senha atual"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
+              />
+              <input
+                type="password"
+                autoComplete="new-password"
+                aria-label="Nova senha"
+                placeholder="Nova senha (mín. 4 caracteres)"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                minLength={4}
+                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
+              />
+              <input
+                type="password"
+                autoComplete="new-password"
+                aria-label="Confirmar nova senha"
+                placeholder="Confirmar nova senha"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+                minLength={4}
+                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={savingPwd}
+                className="h-11 w-full rounded-full bg-mint text-xs font-bold text-obsidian disabled:opacity-60"
+              >
+                {savingPwd ? 'Salvando...' : 'Salvar nova senha'}
+              </button>
+            </form>
+          )}
+        </div>
+
+        <div className="space-y-3 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-amber-bill" />
+              <h2 className="text-sm font-bold text-ink">Chave de recuperação</h2>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                hasRecovery
+                  ? 'bg-mint/15 text-mint'
+                  : 'bg-amber-bill/15 text-amber-bill'
+              }`}
+            >
+              {hasRecovery ? 'Ativa' : 'Não gerada'}
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed text-ink-secondary">
+            Guarde esta chave nas suas notas. Se um dia esquecer a senha, use-a em{' '}
+            <strong className="text-ink">Esqueci minha senha</strong> na tela de login para criar
+            uma nova.
+          </p>
+
+          {generatedKey && (
+            <div className="space-y-2 rounded-xl border border-mint/40 bg-obsidian p-3">
+              <p className="text-[11px] font-semibold text-mint">
+                Anote agora — ela só aparece uma vez:
+              </p>
+              <div className="flex items-center justify-between gap-2">
+                <code className="font-mono-num truncate text-sm font-bold tracking-wider text-ink">
+                  {generatedKey}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopyRecoveryKey}
+                  className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-mint px-3.5 text-xs font-bold text-obsidian"
+                >
+                  {copiedKey ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                      Copiada
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copiar
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={generatingKey}
+            onClick={handleGenerateRecoveryKey}
+            className="h-11 w-full rounded-full border border-hairline bg-surface-elevated text-xs font-bold text-ink transition hover:bg-surface-hover disabled:opacity-60"
+          >
+            {generatingKey
+              ? 'Gerando...'
+              : hasRecovery
+                ? 'Gerar nova chave (substitui a anterior)'
+                : 'Gerar chave de recuperação'}
+          </button>
+        </div>
       </section>
 
       <section className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">

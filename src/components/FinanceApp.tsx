@@ -48,6 +48,7 @@ interface AuthUser {
   id: string;
   name: string;
   email: string;
+  hasRecoveryCode?: boolean;
 }
 
 interface PendingUndo {

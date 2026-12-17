@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, KeyRound, Lock, Mail, User } from 'lucide-react';
 import { SobraMark } from './SobraLogo';
 import { formatCurrencyMask, parseBRLInput } from '../lib/format';
 
@@ -10,10 +10,12 @@ interface AuthScreenProps {
 }
 
 export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [initialBalance, setInitialBalance] = useState('');
   const [seedDemo, setSeedDemo] = useState(false);
@@ -23,23 +25,42 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (mode === 'reset') {
+      if (password.length < 4) {
+        setError('A nova senha deve ter pelo menos 4 caracteres.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('As duas senhas não conferem.');
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
-      const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register';
+      const endpoint =
+        mode === 'login'
+          ? '/api/auth/login'
+          : mode === 'register'
+            ? '/api/auth/register'
+            : '/api/auth/reset-password';
       const payload =
         mode === 'login'
           ? { email, password }
-          : {
-              name,
-              email,
-              password,
-              initialBalance: (() => {
-                const parsed = parseBRLInput(initialBalance);
-                return Number.isFinite(parsed) ? parsed : 0;
-              })(),
-              seedDemo,
-            };
+          : mode === 'reset'
+            ? { email, recoveryCode, newPassword: password }
+            : {
+                name,
+                email,
+                password,
+                initialBalance: (() => {
+                  const parsed = parseBRLInput(initialBalance);
+                  return Number.isFinite(parsed) ? parsed : 0;
+                })(),
+                seedDemo,
+              };
 
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -74,34 +95,60 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </div>
 
         <div className="rounded-3xl border border-hairline bg-surface p-5">
-          <div className="mb-4 grid grid-cols-2 gap-1 rounded-full border border-hairline bg-obsidian p-1">
-            <button
-              type="button"
-              aria-pressed={mode === 'login'}
-              onClick={() => {
-                setMode('login');
-                setError(null);
-              }}
-              className={`h-11 rounded-full text-xs font-bold transition ${
-                mode === 'login' ? 'bg-mint text-obsidian' : 'text-ink-secondary hover:text-ink'
-              }`}
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === 'register'}
-              onClick={() => {
-                setMode('register');
-                setError(null);
-              }}
-              className={`h-11 rounded-full text-xs font-bold transition ${
-                mode === 'register' ? 'bg-mint text-obsidian' : 'text-ink-secondary hover:text-ink'
-              }`}
-            >
-              Criar conta
-            </button>
-          </div>
+          {mode === 'reset' ? (
+            <div className="mb-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                  setPassword('');
+                  setConfirmPassword('');
+                }}
+                className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-obsidian text-ink-secondary hover:text-ink"
+                aria-label="Voltar para o login"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <div>
+                <h2 className="text-sm font-bold text-ink">Redefinir senha</h2>
+                <p className="text-[11px] text-ink-secondary">
+                  Use sua chave de recuperação salva na aba Conta
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="mb-4 grid grid-cols-2 gap-1 rounded-full border border-hairline bg-obsidian p-1">
+              <button
+                type="button"
+                aria-pressed={mode === 'login'}
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                }}
+                className={`h-11 rounded-full text-xs font-bold transition ${
+                  mode === 'login' ? 'bg-mint text-obsidian' : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                Entrar
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'register'}
+                onClick={() => {
+                  setMode('register');
+                  setError(null);
+                }}
+                className={`h-11 rounded-full text-xs font-bold transition ${
+                  mode === 'register'
+                    ? 'bg-mint text-obsidian'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                Criar conta
+              </button>
+            </div>
+          )}
 
           {error && (
             <div
@@ -159,12 +206,36 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               </div>
             </div>
 
+            {mode === 'reset' && (
+              <div>
+                <label
+                  htmlFor="auth-recovery"
+                  className="mb-1 block text-xs font-medium text-ink-secondary"
+                >
+                  Chave de recuperação
+                </label>
+                <div className="flex h-11 items-center gap-2.5 rounded-xl border border-hairline bg-obsidian px-3 transition focus-within:border-mint">
+                  <KeyRound className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                  <input
+                    id="auth-recovery"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="SOBRA-XXXX-XXXX-XXXX"
+                    value={recoveryCode}
+                    onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
+                    required
+                    className="font-mono-num w-full bg-transparent text-xs font-bold uppercase tracking-wider text-ink placeholder:text-ink-muted focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label
                 htmlFor="auth-password"
                 className="mb-1 block text-xs font-medium text-ink-secondary"
               >
-                Senha ou PIN
+                {mode === 'reset' ? 'Nova senha ou PIN' : 'Senha ou PIN'}
               </label>
               <div className="flex h-11 items-center gap-2.5 rounded-xl border border-hairline bg-obsidian pl-3 pr-1 transition focus-within:border-mint">
                 <Lock className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
@@ -189,6 +260,48 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 </button>
               </div>
             </div>
+
+            {mode === 'reset' && (
+              <div>
+                <label
+                  htmlFor="auth-confirm-password"
+                  className="mb-1 block text-xs font-medium text-ink-secondary"
+                >
+                  Confirmar nova senha
+                </label>
+                <div className="flex h-11 items-center gap-2.5 rounded-xl border border-hairline bg-obsidian px-3 transition focus-within:border-mint">
+                  <Lock className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                  <input
+                    id="auth-confirm-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    placeholder="Repita a nova senha"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                    minLength={4}
+                    className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+
+            {mode === 'login' && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('reset');
+                    setError(null);
+                    setPassword('');
+                    setConfirmPassword('');
+                  }}
+                  className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-mint hover:underline"
+                >
+                  Esqueci minha senha
+                </button>
+              </div>
+            )}
 
             {mode === 'register' && (
               <>
@@ -238,7 +351,9 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 ? 'Aguarde...'
                 : mode === 'register'
                   ? 'Criar minha conta'
-                  : 'Entrar no Sobra'}
+                  : mode === 'reset'
+                    ? 'Redefinir e entrar'
+                    : 'Entrar no Sobra'}
             </button>
           </form>
         </div>
