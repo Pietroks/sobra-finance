@@ -1,4 +1,5 @@
 import { FinanceState, RecurringBill, Transaction } from '../types/finance';
+import { shiftMonth } from './format';
 
 export function isBillActiveForMonth(bill: RecurringBill, monthKey: string): boolean {
   if (!bill.active) return false;
@@ -118,5 +119,49 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
     projectedEndOfMonth,
     suggestedMonthlyInvestment,
     commitmentRatio,
+  };
+}
+
+export interface FutureMonthProjection {
+  openingBalance: number;
+  availableAfterMandatory: number;
+  projectedEndOfMonth: number;
+}
+
+/**
+ * Projeta o saldo acumulado mês a mês a partir do mês atual até `targetMonthKey` (> currentMonthKey).
+ * Assim, o saldo livre de dezembro é levado para janeiro, o de janeiro para fevereiro, etc.
+ */
+export function computeFutureProjection(
+  state: FinanceState,
+  targetMonthKey: string,
+  currentMonthKey: string
+): FutureMonthProjection | null {
+  if (targetMonthKey <= currentMonthKey) return null;
+
+  const currentSummary = computeMonthlySummary(state, currentMonthKey);
+  let carryBalance = currentSummary.projectedEndOfMonth;
+
+  let cursor = shiftMonth(currentMonthKey, 1);
+  let steps = 0;
+  let lastOpening = carryBalance;
+  let lastAvailable = carryBalance;
+  let lastEnd = carryBalance;
+
+  while (cursor <= targetMonthKey && steps < 36) {
+    const mSummary = computeMonthlySummary(state, cursor);
+    lastOpening = carryBalance;
+    lastAvailable = Number((lastOpening + mSummary.incomePending - mSummary.mandatoryPending).toFixed(2));
+    lastEnd = Number((lastAvailable - mSummary.variablePending).toFixed(2));
+    carryBalance = lastEnd;
+    if (cursor === targetMonthKey) break;
+    cursor = shiftMonth(cursor, 1);
+    steps++;
+  }
+
+  return {
+    openingBalance: Number(lastOpening.toFixed(2)),
+    availableAfterMandatory: lastAvailable,
+    projectedEndOfMonth: lastEnd,
   };
 }

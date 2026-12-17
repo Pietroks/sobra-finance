@@ -3,7 +3,11 @@
 import { useState } from 'react';
 import { Check, Pencil, Plus } from 'lucide-react';
 import { FinanceState, RecurringBill, Transaction } from '../types/finance';
-import { isBillActiveForMonth, MonthlySummary } from '../lib/financeMath';
+import {
+  FutureMonthProjection,
+  isBillActiveForMonth,
+  MonthlySummary,
+} from '../lib/financeMath';
 import {
   formatBRL,
   formatCurrencyMask,
@@ -16,6 +20,7 @@ import {
 interface HomeViewProps {
   state: FinanceState;
   summary: MonthlySummary;
+  futureProjection: FutureMonthProjection | null;
   monthTransactions: Transaction[];
   existingRuleIdsInMonth: Set<string>;
   isCurrentMonth: boolean;
@@ -38,6 +43,7 @@ type UnifiedMandatoryItem =
 export function HomeView({
   state,
   summary,
+  futureProjection,
   monthTransactions,
   existingRuleIdsInMonth,
   isCurrentMonth,
@@ -90,15 +96,24 @@ export function HomeView({
     state.recurringBills.some((b) => b.active && b.isMandatory) ||
     monthTransactions.some((t) => t.kind === 'expense' && t.isMandatory);
 
-  // No mês atual: Sobra ancorada no saldo de hoje. Em outros meses: Fluxo do mês (Entradas - Obrigatórias).
+  const isFutureMonth = Boolean(futureProjection && !isCurrentMonth);
+
+  // Mês atual: Sobra ancorada no saldo de hoje.
+  // Mês futuro: Sobra prevista herdando o saldo projetado dos meses anteriores.
+  // Mês passado: Fluxo histórico (Entradas - Obrigatórias).
   const monthTotalIncome = summary.incomeReceived + summary.incomePending;
   const monthFlowNet = monthTotalIncome - summary.mandatoryTotal;
-  const heroValue = isCurrentMonth ? summary.availableAfterMandatory : monthFlowNet;
+  const heroValue = isCurrentMonth
+    ? summary.availableAfterMandatory
+    : isFutureMonth && futureProjection
+      ? futureProjection.availableAfterMandatory
+      : monthFlowNet;
 
   const isPositive = heroValue > 0;
   const isNegative = heroValue < 0;
 
-  const barLeftValue = isCurrentMonth ? summary.mandatoryPending : summary.mandatoryTotal;
+  const barLeftValue =
+    isCurrentMonth || isFutureMonth ? summary.mandatoryPending : summary.mandatoryTotal;
   const totalBase = Math.max(barLeftValue + Math.max(heroValue, 0), 1);
   const leftPct = Math.min(100, Math.max(0, (barLeftValue / totalBase) * 100));
   const freePct = isPositive ? Math.max(0, 100 - leftPct) : 0;
@@ -133,7 +148,9 @@ export function HomeView({
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
             {isCurrentMonth
               ? 'Sobra livre do mês'
-              : `Fluxo de ${formatMonthLabel(summary.monthKey)}`}
+              : isFutureMonth
+                ? `Sobra prevista em ${formatMonthLabel(summary.monthKey)}`
+                : `Fluxo de ${formatMonthLabel(summary.monthKey)}`}
           </span>
           {isCurrentMonth ? (
             <button
@@ -164,11 +181,15 @@ export function HomeView({
         </h1>
 
         <p className="mt-2 text-[13px] text-ink-secondary">
-          {!isCurrentMonth
-            ? 'Projeção do mês (entradas − contas obrigatórias)'
-            : isNegative
-              ? 'Falta cobrir obrigações pendentes deste mês'
-              : 'Depois de pagar o que ainda falta neste mês'}
+          {isFutureMonth
+            ? isNegative
+              ? 'Saldo acumulado + entradas não cobrem as obrigatórias deste mês'
+              : 'Levando o saldo previsto dos meses anteriores'
+            : !isCurrentMonth
+              ? 'Fluxo do mês (entradas − contas obrigatórias)'
+              : isNegative
+                ? 'Falta cobrir obrigações pendentes deste mês'
+                : 'Depois de pagar o que ainda falta neste mês'}
         </p>
 
         {editingBalance && isCurrentMonth && (
@@ -266,11 +287,15 @@ export function HomeView({
             className="min-h-[44px] min-w-0 text-left"
           >
             <span className="block truncate text-[11px] font-medium text-ink-secondary">
-              {isCurrentMonth ? shortAccountLabel : 'Entradas'}
+              {isCurrentMonth ? shortAccountLabel : isFutureMonth ? 'Saldo ant.' : 'Entradas'}
             </span>
             <span className="font-mono-num mt-0.5 block whitespace-nowrap text-xs font-bold text-ink sm:text-[13px]">
               {formatBRL(
-                isCurrentMonth ? summary.currentCashBalance : monthTotalIncome,
+                isCurrentMonth
+                  ? summary.currentCashBalance
+                  : isFutureMonth && futureProjection
+                    ? futureProjection.openingBalance
+                    : monthTotalIncome,
                 hideValues
               )}
             </span>
@@ -279,7 +304,7 @@ export function HomeView({
           <button type="button" onClick={onGoToBills} className="min-h-[44px] min-w-0 text-center">
             <span className="inline-flex items-center justify-center gap-1 whitespace-nowrap text-[11px] font-medium text-ink-secondary">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-bill" />
-              {isCurrentMonth ? 'Faltam' : 'Obrigat.'}
+              {isCurrentMonth || isFutureMonth ? 'Faltam' : 'Obrigat.'}
             </span>
             <span className="font-mono-num mt-0.5 block whitespace-nowrap text-xs font-bold text-ink sm:text-[13px]">
               {formatBRL(barLeftValue, hideValues)}
@@ -293,7 +318,7 @@ export function HomeView({
                   isNegative ? 'bg-coral' : isPositive ? 'bg-mint' : 'bg-ink-muted'
                 }`}
               />
-              {isNegative ? 'Falta' : isCurrentMonth ? 'Sobra' : 'Saldo'}
+              {isNegative ? 'Falta' : isCurrentMonth || isFutureMonth ? 'Sobra' : 'Saldo'}
             </span>
             <span
               className={`font-mono-num mt-0.5 block whitespace-nowrap text-xs font-bold sm:text-[13px] ${
@@ -305,7 +330,7 @@ export function HomeView({
           </div>
         </div>
 
-        {isCurrentMonth && summary.incomePending > 0 && (
+        {(isCurrentMonth || isFutureMonth) && summary.incomePending > 0 && (
           <p className="mt-2.5 border-t border-hairline pt-2 text-[11px] text-ink-secondary">
             Inclui{' '}
             <strong className="font-mono-num text-mint">

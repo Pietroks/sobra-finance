@@ -13,7 +13,11 @@ import {
   TransactionKind,
 } from '../types/finance';
 import { createId, formatMonthLabel, getMonthKey } from '../lib/format';
-import { computeMonthlySummary, getMonthTransactions } from '../lib/financeMath';
+import {
+  computeFutureProjection,
+  computeMonthlySummary,
+  getMonthTransactions,
+} from '../lib/financeMath';
 import { fetchMarketRates } from '../lib/bcbRates';
 import { MonthSelector } from './MonthSelector';
 import { HomeView } from './HomeView';
@@ -177,6 +181,11 @@ export function FinanceApp() {
 
   const summary = useMemo(
     () => (state ? computeMonthlySummary(state, monthKey) : null),
+    [state, monthKey]
+  );
+
+  const futureProjection = useMemo(
+    () => (state ? computeFutureProjection(state, monthKey, getMonthKey()) : null),
     [state, monthKey]
   );
 
@@ -720,6 +729,7 @@ export function FinanceApp() {
           <HomeView
             state={state}
             summary={summary}
+            futureProjection={futureProjection}
             monthTransactions={monthTransactions}
             existingRuleIdsInMonth={existingRuleIdsInMonth}
             isCurrentMonth={monthKey === getMonthKey()}

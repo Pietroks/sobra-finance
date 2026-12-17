@@ -1,0 +1,352 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T12:22:00Z",
+  "title": "Design System: Sobra",
+  "extensions": {
+    "colorMeta": {
+      "mint": {
+        "role": "primary",
+        "displayName": "Menta Cirúrgica",
+        "canonical": "#2ce5a7",
+        "tonalRamp": [
+          "oklch(22% 0.06 164)",
+          "oklch(34% 0.09 164)",
+          "oklch(46% 0.12 164)",
+          "oklch(58% 0.14 164)",
+          "oklch(72% 0.15 164)",
+          "oklch(82% 0.15 164)",
+          "oklch(90% 0.09 164)",
+          "oklch(96% 0.04 164)"
+        ]
+      },
+      "amber-bill": {
+        "role": "secondary",
+        "displayName": "Âmbar de Obrigação",
+        "canonical": "#f5b942",
+        "tonalRamp": [
+          "oklch(24% 0.06 80)",
+          "oklch(36% 0.09 80)",
+          "oklch(48% 0.12 80)",
+          "oklch(62% 0.14 80)",
+          "oklch(74% 0.15 80)",
+          "oklch(82% 0.15 80)",
+          "oklch(90% 0.09 80)",
+          "oklch(96% 0.04 80)"
+        ]
+      },
+      "coral": {
+        "role": "tertiary",
+        "displayName": "Coral de Alerta",
+        "canonical": "#f26d6d",
+        "tonalRamp": [
+          "oklch(24% 0.08 22)",
+          "oklch(36% 0.12 22)",
+          "oklch(48% 0.15 22)",
+          "oklch(60% 0.17 22)",
+          "oklch(70% 0.17 22)",
+          "oklch(80% 0.12 22)",
+          "oklch(90% 0.06 22)",
+          "oklch(96% 0.03 22)"
+        ]
+      },
+      "obsidian": {
+        "role": "neutral",
+        "displayName": "Obsidiana Profunda",
+        "canonical": "#060709",
+        "tonalRamp": [
+          "oklch(12% 0.01 255)",
+          "oklch(18% 0.012 255)",
+          "oklch(26% 0.015 255)",
+          "oklch(38% 0.015 255)",
+          "oklch(52% 0.015 255)",
+          "oklch(68% 0.012 255)",
+          "oklch(84% 0.008 255)",
+          "oklch(95% 0.004 255)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Superfície Ardósia",
+        "canonical": "#0d0f14",
+        "tonalRamp": [
+          "oklch(15% 0.012 258)",
+          "oklch(22% 0.014 258)",
+          "oklch(32% 0.016 258)",
+          "oklch(44% 0.016 258)",
+          "oklch(58% 0.015 258)",
+          "oklch(72% 0.012 258)",
+          "oklch(86% 0.008 258)",
+          "oklch(96% 0.004 258)"
+        ]
+      },
+      "surface-elevated": {
+        "role": "neutral",
+        "displayName": "Superfície Elevada",
+        "canonical": "#14171f",
+        "tonalRamp": [
+          "oklch(18% 0.016 260)",
+          "oklch(26% 0.018 260)",
+          "oklch(36% 0.018 260)",
+          "oklch(48% 0.018 260)",
+          "oklch(62% 0.015 260)",
+          "oklch(75% 0.012 260)",
+          "oklch(88% 0.008 260)",
+          "oklch(96% 0.004 260)"
+        ]
+      },
+      "surface-hover": {
+        "role": "neutral",
+        "displayName": "Superfície Hover",
+        "canonical": "#1b202b",
+        "tonalRamp": [
+          "oklch(22% 0.02 262)",
+          "oklch(30% 0.022 262)",
+          "oklch(40% 0.022 262)",
+          "oklch(52% 0.02 262)",
+          "oklch(65% 0.016 262)",
+          "oklch(78% 0.012 262)",
+          "oklch(89% 0.008 262)",
+          "oklch(96% 0.004 262)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Fio Sutil",
+        "canonical": "#1f2430",
+        "tonalRamp": [
+          "oklch(24% 0.022 264)",
+          "oklch(33% 0.024 264)",
+          "oklch(44% 0.024 264)",
+          "oklch(56% 0.022 264)",
+          "oklch(68% 0.018 264)",
+          "oklch(80% 0.014 264)",
+          "oklch(90% 0.008 264)",
+          "oklch(96% 0.004 264)"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Fio Forte",
+        "canonical": "#333b4d",
+        "tonalRamp": [
+          "oklch(26% 0.03 264)",
+          "oklch(36% 0.032 264)",
+          "oklch(46% 0.03 264)",
+          "oklch(58% 0.026 264)",
+          "oklch(70% 0.02 264)",
+          "oklch(81% 0.014 264)",
+          "oklch(90% 0.008 264)",
+          "oklch(96% 0.004 264)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Tinta Branca",
+        "canonical": "#f8fafc",
+        "tonalRamp": [
+          "oklch(20% 0.01 248)",
+          "oklch(32% 0.01 248)",
+          "oklch(46% 0.01 248)",
+          "oklch(60% 0.01 248)",
+          "oklch(74% 0.008 248)",
+          "oklch(86% 0.006 248)",
+          "oklch(94% 0.005 248)",
+          "oklch(98% 0.004 248)"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Tinta Secundária",
+        "canonical": "#98a2b3",
+        "tonalRamp": [
+          "oklch(22% 0.02 256)",
+          "oklch(34% 0.022 256)",
+          "oklch(46% 0.024 256)",
+          "oklch(58% 0.024 256)",
+          "oklch(71% 0.022 256)",
+          "oklch(82% 0.016 256)",
+          "oklch(91% 0.01 256)",
+          "oklch(96% 0.005 256)"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Tinta Silenciada",
+        "canonical": "#8590a3",
+        "tonalRamp": [
+          "oklch(20% 0.022 258)",
+          "oklch(32% 0.025 258)",
+          "oklch(44% 0.026 258)",
+          "oklch(56% 0.026 258)",
+          "oklch(65% 0.025 258)",
+          "oklch(78% 0.018 258)",
+          "oklch(89% 0.01 258)",
+          "oklch(96% 0.005 258)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display (Sobra Focal)",
+        "purpose": "Número focal de sobra livre do mês no topo do Início."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Totais de seção em Contas fixas e Carteira."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Nomes de lançamentos, contas fixas e cabeçalhos de modais."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Descrições curtas, subtítulos e mensagens de feedback."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Rótulos de seção em caixa alta e labels de formulário."
+      },
+      "mono-num": {
+        "displayName": "Mono Tabular",
+        "purpose": "Todos os valores monetários (R$), datas numéricas e percentuais."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay-sheet",
+        "value": "0 25px 50px -12px rgba(0, 0, 0, 0.55)",
+        "purpose": "Reservada para o modal bottom-sheet (QuickAddModal) e o toast flutuante de Desfazer."
+      }
+    ],
+    "motion": [
+      {
+        "name": "transition-fast",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Transição padrão para hover, seleção de chips e compressão tátil ao toque."
+      },
+      {
+        "name": "transition-bar",
+        "value": "300ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Animação suave da Trilha Proporcional do Mês quando o saldo ou pendências mudam."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-base",
+        "value": "360px"
+      },
+      {
+        "name": "app-container",
+        "value": "448px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "CTA principal em pílula de 48px para ações centrais como Investir sobra ou Salvar lançamento.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Investir sobra</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px; border: none; border-radius: 9999px; background: var(--color-mint, #2ce5a7); color: var(--color-obsidian, #060709); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: filter 150ms ease, transform 150ms ease; } .ds-btn-primary:hover { filter: brightness(1.06); } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-mint, #2ce5a7); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Pill Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Botão de apoio plano com borda de 1px em Fio Sutil para ações paralelas como Registrar gasto.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Registrar gasto</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px; border: 1px solid var(--color-hairline, #1f2430); border-radius: 9999px; background: var(--color-surface-elevated, #14171f); color: var(--color-ink, #f8fafc); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, transform 150ms ease; } .ds-btn-secondary:hover { background: var(--color-surface-hover, #1b202b); } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-mint, #2ce5a7); outline-offset: 2px; }"
+    },
+    {
+      "name": "Category Chip",
+      "kind": "chip",
+      "refersTo": "chip-default",
+      "description": "Chip tátil de 44px para seleção rápida de categoria ou filtro de período.",
+      "html": "<div class=\"ds-chip-group\"><button type=\"button\" class=\"ds-chip ds-chip-active\" aria-pressed=\"true\">Contas</button><button type=\"button\" class=\"ds-chip\" aria-pressed=\"false\">Cartão</button><button type=\"button\" class=\"ds-chip\" aria-pressed=\"false\">Mercado</button></div>",
+      "css": ".ds-chip-group { display: flex; gap: 8px; flex-wrap: wrap; } .ds-chip { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 14px; border-radius: 9999px; border: 1px solid var(--color-hairline, #1f2430); background: var(--color-surface-elevated, #14171f); color: var(--color-ink-secondary, #98a2b3); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; } .ds-chip:hover { color: var(--color-ink, #f8fafc); } .ds-chip-active { border-color: transparent; background: var(--color-mint, #2ce5a7); color: var(--color-obsidian, #060709); } .ds-chip:focus-visible { outline: 2px solid var(--color-mint, #2ce5a7); outline-offset: 2px; }"
+    },
+    {
+      "name": "BRL Currency Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Campo monetário com prefixo R$ fixo, fonte tabular e foco em Menta Cirúrgica.",
+      "html": "<label class=\"ds-currency-field\"><span class=\"ds-currency-prefix\">R$</span><input type=\"text\" inputmode=\"numeric\" value=\"1.250,00\" aria-label=\"Valor mensal\" class=\"ds-currency-input\" /></label>",
+      "css": ".ds-currency-field { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--color-hairline, #1f2430); background: var(--color-obsidian, #060709); transition: border-color 150ms ease; } .ds-currency-field:focus-within { border-color: var(--color-mint, #2ce5a7); } .ds-currency-prefix { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 700; color: var(--color-ink-muted, #8590a3); } .ds-currency-input { width: 100%; border: none; background: transparent; color: var(--color-ink, #f8fafc); font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 700; outline: none; }"
+    },
+    {
+      "name": "Proportional Month Track Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Componente assinatura do Sobra: barra proporcional Faltam vs. Sobra com grade simétrica de 3 colunas.",
+      "html": "<div class=\"ds-track-card\"><div class=\"ds-track-bar\"><div class=\"ds-track-amber\" style=\"width: 34%\"></div><div class=\"ds-track-mint\" style=\"width: 66%\"></div></div><div class=\"ds-track-grid\"><div class=\"ds-track-col\"><span class=\"ds-track-lbl\">C6 Bank</span><strong class=\"ds-track-val\">R$ 4.200,00</strong></div><div class=\"ds-track-col ds-track-center\"><span class=\"ds-track-lbl\"><i class=\"ds-dot ds-dot-amber\"></i>Faltam</span><strong class=\"ds-track-val\">R$ 1.428,00</strong></div><div class=\"ds-track-col ds-track-right\"><span class=\"ds-track-lbl\"><i class=\"ds-dot ds-dot-mint\"></i>Sobra</span><strong class=\"ds-track-val ds-val-mint\">R$ 2.772,00</strong></div></div></div>",
+      "css": ".ds-track-card { border-radius: 16px; border: 1px solid var(--color-hairline, #1f2430); background: var(--color-surface, #0d0f14); padding: 16px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-track-bar { display: flex; gap: 2px; height: 10px; border-radius: 9999px; overflow: hidden; background: var(--color-surface-elevated, #14171f); } .ds-track-amber { height: 100%; background: var(--color-amber-bill, #f5b942); border-radius: 9999px 0 0 9999px; transition: width 300ms ease; } .ds-track-mint { height: 100%; background: var(--color-mint, #2ce5a7); border-radius: 0 9999px 9999px 0; transition: width 300ms ease; } .ds-track-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; } .ds-track-col { display: flex; flex-direction: column; gap: 2px; } .ds-track-center { align-items: center; text-align: center; } .ds-track-right { align-items: flex-end; text-align: right; } .ds-track-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; color: var(--color-ink-secondary, #98a2b3); white-space: nowrap; } .ds-track-val { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 700; color: var(--color-ink, #f8fafc); white-space: nowrap; } .ds-val-mint { color: var(--color-mint, #2ce5a7); } .ds-dot { display: inline-block; width: 6px; height: 6px; border-radius: 9999px; } .ds-dot-amber { background: var(--color-amber-bill, #f5b942); } .ds-dot-mint { background: var(--color-mint, #2ce5a7); }"
+    },
+    {
+      "name": "Mandatory Bill Row (1-Tap Pay)",
+      "kind": "custom",
+      "refersTo": "card-surface",
+      "description": "Linha de conta obrigatória com check circular de 44px para baixa em 1 toque e valor tabular sem quebra.",
+      "html": "<div class=\"ds-bill-row\"><button type=\"button\" class=\"ds-check-btn\" aria-label=\"Marcar Academia como paga\"><span class=\"ds-check-ring\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"20 6 9 17 4 12\"></polyline></svg></span></button><div class=\"ds-bill-info\"><p class=\"ds-bill-title\">Academia</p><p class=\"ds-bill-meta\"><span class=\"ds-bill-dot\"></span>Dia 05 • Fixa</p></div><span class=\"ds-bill-amount\">R$ 120,00</span></div>",
+      "css": ".ds-bill-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--color-hairline, #1f2430); background: var(--color-surface, #0d0f14); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-check-btn { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: none; border-radius: 9999px; background: transparent; cursor: pointer; transition: background-color 150ms ease; } .ds-check-btn:hover { background: var(--color-surface-elevated, #14171f); } .ds-check-ring { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 9999px; border: 1px solid var(--color-hairline-strong, #333b4d); color: var(--color-mint, #2ce5a7); transition: border-color 150ms ease; } .ds-check-ring svg { opacity: 0; transition: opacity 150ms ease; } .ds-check-btn:hover .ds-check-ring { border-color: var(--color-mint, #2ce5a7); } .ds-check-btn:hover .ds-check-ring svg { opacity: 1; } .ds-check-btn:focus-visible { outline: 2px solid var(--color-mint, #2ce5a7); outline-offset: 2px; } .ds-bill-info { flex: 1; min-width: 0; } .ds-bill-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--color-ink, #f8fafc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-bill-meta { margin: 2px 0 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-ink-secondary, #98a2b3); } .ds-bill-dot { width: 6px; height: 6px; border-radius: 9999px; background: var(--color-amber-bill, #f5b942); } .ds-bill-amount { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600; color: var(--color-ink, #f8fafc); white-space: nowrap; }"
+    },
+    {
+      "name": "Bottom Navigation Bar + FAB",
+      "kind": "nav",
+      "refersTo": "nav-bottom",
+      "description": "Navegação inferior fixa de 5 colunas com botão central circular (+) em Menta Cirúrgica.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Navegação principal\"><button type=\"button\" class=\"ds-nav-item ds-nav-active\" aria-current=\"page\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"></path></svg><span>Início</span><i class=\"ds-nav-dot\"></i></button><button type=\"button\" class=\"ds-nav-item\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><line x1=\"8\" y1=\"6\" x2=\"21\" y2=\"6\"></line><line x1=\"8\" y1=\"12\" x2=\"21\" y2=\"12\"></line><line x1=\"8\" y1=\"18\" x2=\"21\" y2=\"18\"></line><circle cx=\"4\" cy=\"6\" r=\"1\"></circle><circle cx=\"4\" cy=\"12\" r=\"1\"></circle><circle cx=\"4\" cy=\"18\" r=\"1\"></circle></svg><span>Movimentos</span><i class=\"ds-nav-dot\"></i></button><div class=\"ds-nav-fab-wrap\"><button type=\"button\" class=\"ds-nav-fab\" aria-label=\"Novo lançamento\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><line x1=\"12\" y1=\"5\" x2=\"12\" y2=\"19\"></line><line x1=\"5\" y1=\"12\" x2=\"19\" y2=\"12\"></line></svg></button></div><button type=\"button\" class=\"ds-nav-item\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"23 6 13.5 15.5 8.5 10.5 1 18\"></polyline><polyline points=\"17 6 23 6 23 12\"></polyline></svg><span>Investir</span><i class=\"ds-nav-dot\"></i></button><button type=\"button\" class=\"ds-nav-item\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\"></path><circle cx=\"12\" cy=\"7\" r=\"4\"></circle></svg><span>Conta</span><i class=\"ds-nav-dot\"></i></button></nav>",
+      "css": ".ds-nav { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; max-width: 448px; padding: 8px 4px 10px; border-top: 1px solid var(--color-hairline, #1f2430); background: var(--color-obsidian, #060709); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-nav-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 48px; border: none; background: transparent; color: var(--color-ink-secondary, #98a2b3); font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: color 150ms ease; } .ds-nav-item:hover, .ds-nav-active { color: var(--color-ink, #f8fafc); } .ds-nav-dot { width: 4px; height: 4px; border-radius: 9999px; background: transparent; } .ds-nav-active .ds-nav-dot { background: var(--color-mint, #2ce5a7); } .ds-nav-fab-wrap { display: flex; justify-content: center; } .ds-nav-fab { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border: none; border-radius: 9999px; background: var(--color-mint, #2ce5a7); color: var(--color-obsidian, #060709); cursor: pointer; transition: filter 150ms ease, transform 150ms ease; } .ds-nav-fab:hover { filter: brightness(1.06); } .ds-nav-fab:active { transform: scale(0.95); } .ds-nav-item:focus-visible, .ds-nav-fab:focus-visible { outline: 2px solid var(--color-mint, #2ce5a7); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Obsidiana Cirúrgica",
+    "overview": "Sobra é um instrumento financeiro de precisão, silencioso e direto ao ponto — desenhado para ser lido em 2 segundos no celular. Sua atmosfera é precisa, calma e direta: o escuro profundo de obsidiana absorve o ruído visual para que apenas o número que importa (quanto realmente sobra livre depois das contas obrigatórias) e o próximo gesto óbvio chamem atenção.\n\nA filosofia estética rejeita deliberadamente o visual de planilha bancária antiga, dashboards lotados de gráficos e badges competindo pelo olhar, assim como qualquer estética de corretora agressiva (setas piscando, promessas de lucro ou jargão financeiro). Em vez de decorar dados, o sistema organiza o fluxo mensal em três sinais semânticos inequívocos — livre, obrigatório e déficit — sobre superfícies planas de alto contraste e ritmo previsível.",
+    "keyCharacteristics": [
+      "Clareza em 2 segundos: um único número focal no topo da tela, sem competição visual.",
+      "Mobile-first real: contêiner estreito (448px máximo), zero quebra de linha acidental em valores monetários e alvos táteis de no mínimo 44px.",
+      "Semântica cromática rígida: apenas três acentos funcionais (Menta Cirúrgica, Âmbar de Obrigação e Coral de Alerta) sobre uma escada neutra escura.",
+      "Digitação sem atrito: máscara monetária bancária (centavos da direita para a esquerda) e proibição estrita de autoFocus para não abrir o teclado do celular sem permissão."
+    ],
+    "rules": [
+      {
+        "name": "The Three-Signal Rule",
+        "body": "Menta Cirúrgica significa exclusivamente dinheiro livre ou confirmação; Âmbar de Obrigação significa compromisso pendente; Coral de Alerta significa déficit, atraso ou erro. Nunca troque os papéis nem adicione cores decorativas por categoria.",
+        "section": "colors"
+      },
+      {
+        "name": "The Quiet Canvas Rule",
+        "body": "Pelo menos 85% da tela permanece em tons de Obsidiana Profunda e Superfície Ardósia; os acentos aparecem apenas nos pontos de decisão e leitura rápida.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Money Rule",
+        "body": "Todo valor em reais (R$) e percentual usa JetBrains Mono com font-variant-numeric: tabular-nums e whitespace-nowrap — números nunca quebram no meio da linha em telas de 360px.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Cards, listas e botões permanecem planos em repouso; profundidade vem de contraste tonal e bordas de 1px, nunca de sombras pesadas em elementos comuns.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do manter todo valor monetário em JetBrains Mono (tabular-nums) com whitespace-nowrap e prefixo R$ consistente em formulários.",
+      "Do garantir alvos táteis de no mínimo 44px × 44px em botões, chips, checkboxes e links interativos no celular.",
+      "Do usar o padrão de 2 linhas em itens de lista (Linha 1: nome + valor; Linha 2: metadados + ações) para evitar quebra feia em viewports de 360px.",
+      "Do oferecer feedback reversível (toast de \"Desfazer\" por 5 segundos) ao excluir itens ou marcar contas/parcelas como pagas em 1 toque.",
+      "Do respeitar a preferência prefers-reduced-motion reduzindo durações de transição para 120ms."
+    ],
+    "donts": [
+      "Don't usar autoFocus em nenhum campo de formulário — o teclado do celular nunca deve subir sozinho ao abrir um modal ou editor.",
+      "Don't introduzir gráficos pesados, excesso de badges coloridos ou estética de planilha bancária antiga competindo com o número focal da sobra.",
+      "Don't usar linguagem ou elementos visuais de corretora agressiva (setas piscando, promessas de retorno, jargão financeiro desnecessário).",
+      "Don't usar valores hexadecimais hardcoded nos componentes — consuma sempre os tokens semânticos definidos em globals.css.",
+      "Don't aplicar sombras pesadas em cards comuns ou misturar os papéis semânticos de Menta, Âmbar e Coral."
+    ]
+  }
+}
