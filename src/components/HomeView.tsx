@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Pencil, Plus, X } from 'lucide-react';
-import { FinanceState, RecurringBill, Transaction } from '../types/finance';
+import { Check, Pencil, PiggyBank, Plus, X } from 'lucide-react';
+import { FinanceState, InvestmentItem, RecurringBill, Transaction } from '../types/finance';
 import {
   FutureMonthProjection,
   isBillActiveForMonth,
@@ -36,6 +36,8 @@ interface HomeViewProps {
     amount: number,
     isPaid: boolean
   ) => Promise<boolean>;
+  onDepositGoal: (inv: InvestmentItem, amount: number) => void;
+  onGoToPortfolio: () => void;
   onOpenQuickAdd: (kind: 'expense' | 'income') => void;
   onGoToInvestSimulator: () => void;
   onGoToBills: () => void;
@@ -61,6 +63,8 @@ export function HomeView({
   onPayRecurringBill,
   onAdjustPendingTx,
   onAdjustRecurringBillMonth,
+  onDepositGoal,
+  onGoToPortfolio,
   onOpenQuickAdd,
   onGoToInvestSimulator,
   onGoToBills,
@@ -103,6 +107,13 @@ export function HomeView({
       bill,
     })),
   ].sort((a, b) => a.day - b.day);
+
+  const monthlyGoals = state.investments.filter((inv) => (inv.monthlyGoal ?? 0) > 0);
+  const depositedGoalIds = new Set(
+    monthTransactions
+      .filter((t) => t.notes?.startsWith('cofrinho:'))
+      .map((t) => t.notes!.slice('cofrinho:'.length))
+  );
 
   const hasAnyMandatorySetup =
     state.recurringBills.some((b) => b.active && b.isMandatory) ||
@@ -612,6 +623,80 @@ export function HomeView({
           </div>
         )}
       </section>
+
+      {/* COFRINHOS DO MÊS (OPCIONAL — EM MENTA, NUNCA COR DE DÍVIDA) */}
+      {monthlyGoals.length > 0 && (
+        <section>
+          <div className="mb-2 flex items-center justify-between px-0.5">
+            <h2 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
+              <PiggyBank className="h-3.5 w-3.5 text-mint" />
+              Cofrinhos do mês (opcional)
+            </h2>
+            <button
+              type="button"
+              onClick={onGoToPortfolio}
+              className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-mint hover:underline"
+            >
+              Ver carteira
+            </button>
+          </div>
+
+          <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
+            {monthlyGoals.map((goal) => {
+              const monthlyAmt = goal.monthlyGoal ?? 0;
+              const targetAmt = goal.targetAmount ?? 0;
+              const pct =
+                targetAmt > 0 ? Math.min(100, Math.round((goal.currentValue / targetAmt) * 100)) : 0;
+              const isDeposited = depositedGoalIds.has(goal.id);
+              const isBusy = busyPayIds.has(goal.id);
+
+              return (
+                <div
+                  key={goal.id}
+                  className={`space-y-2 px-4 py-3.5 ${isBusy ? 'opacity-50' : ''}`}
+                >
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-semibold text-ink">{goal.name}</p>
+                      <p className="mt-0.5 truncate text-xs text-ink-secondary">
+                        {goal.institution}
+                        {targetAmt > 0
+                          ? ` • ${formatBRL(goal.currentValue, hideValues)} de ${formatBRL(targetAmt, hideValues)}`
+                          : ` • ${formatBRL(goal.currentValue, hideValues)} guardado`}
+                      </p>
+                    </div>
+
+                    {isDeposited ? (
+                      <span className="inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-mint/30 bg-mint/10 px-3 text-xs font-bold text-mint">
+                        <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                        Guardado
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onDepositGoal(goal, monthlyAmt)}
+                        className="h-11 shrink-0 whitespace-nowrap rounded-full border border-mint/40 bg-mint/15 px-3.5 text-xs font-bold text-mint transition hover:bg-mint/25 active:scale-[0.98] disabled:opacity-50"
+                      >
+                        Guardar {formatBRL(monthlyAmt, hideValues)}
+                      </button>
+                    )}
+                  </div>
+
+                  {targetAmt > 0 && (
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
+                      <div
+                        className="h-full rounded-full bg-mint transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* RESUMO COMPACTO DO MÊS */}
       <section className="grid grid-cols-2 gap-2.5">

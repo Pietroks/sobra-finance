@@ -23,6 +23,14 @@ export async function POST(request: Request) {
       liquidity: String(body.liquidity || 'imediata_d0'),
       startDate: String(body.startDate || new Date().toISOString().slice(0, 10)),
       maturityDate: body.maturityDate ? String(body.maturityDate) : null,
+      targetAmount:
+        typeof body.targetAmount === 'number' && Number.isFinite(body.targetAmount) && body.targetAmount > 0
+          ? body.targetAmount
+          : null,
+      monthlyGoal:
+        typeof body.monthlyGoal === 'number' && Number.isFinite(body.monthlyGoal) && body.monthlyGoal > 0
+          ? body.monthlyGoal
+          : null,
       notes: body.notes ? String(body.notes) : null,
     },
   });

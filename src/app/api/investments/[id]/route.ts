@@ -37,6 +37,16 @@ export async function PATCH(
       ...(typeof body.rateLabel === 'string' ? { rateLabel: body.rateLabel.trim() } : {}),
       ...(typeof body.liquidity === 'string' ? { liquidity: body.liquidity } : {}),
       ...(typeof body.isTaxFree === 'boolean' ? { isTaxFree: body.isTaxFree } : {}),
+      ...(body.targetAmount === null
+        ? { targetAmount: null }
+        : typeof body.targetAmount === 'number' && Number.isFinite(body.targetAmount)
+          ? { targetAmount: body.targetAmount > 0 ? body.targetAmount : null }
+          : {}),
+      ...(body.monthlyGoal === null
+        ? { monthlyGoal: null }
+        : typeof body.monthlyGoal === 'number' && Number.isFinite(body.monthlyGoal)
+          ? { monthlyGoal: body.monthlyGoal > 0 ? body.monthlyGoal : null }
+          : {}),
     },
   });
 

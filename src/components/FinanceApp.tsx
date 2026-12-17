@@ -12,7 +12,7 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
-import { createId, formatMonthLabel, getMonthKey } from '../lib/format';
+import { createId, formatBRL, formatMonthLabel, getMonthKey, getTodayISO } from '../lib/format';
 import {
   computeFutureProjection,
   computeMonthlySummary,
@@ -628,6 +628,81 @@ export function FinanceApp() {
     });
   }
 
+  async function handleDepositGoal(inv: InvestmentItem, amount: number) {
+    if (busyPayIds.has(inv.id) || amount <= 0) return;
+    setBusyPayIds((prev) => new Set(prev).add(inv.id));
+    const today = getTodayISO();
+    const txDate = today.startsWith(monthKey) ? today : `${monthKey}-10`;
+    const tx: Transaction = {
+      id: createId('tx'),
+      title: `Cofrinho: ${inv.name}`,
+      amount,
+      kind: 'expense',
+      category: 'outros',
+      date: txDate,
+      monthKey,
+      frequency: 'monthly',
+      isMandatory: false,
+      isPaid: true,
+      notes: `cofrinho:${inv.id}`,
+      source: 'manual',
+    };
+    const prevInvested = inv.amountInvested;
+    const prevCurrent = inv.currentValue;
+    const nextInvested = Number((prevInvested + amount).toFixed(2));
+    const nextCurrent = Number((prevCurrent + amount).toFixed(2));
+
+    try {
+      const txRes = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transactions: [tx] }),
+      });
+      if (!txRes.ok) throw new Error('tx_failed');
+      const txData = await txRes.json();
+      const createdTx = txData.transactions?.[0] as Transaction | undefined;
+      if (!createdTx) throw new Error('tx_missing');
+
+      const invOk = await handleUpdateInvestment(inv.id, {
+        amountInvested: nextInvested,
+        currentValue: nextCurrent,
+      });
+      if (!invOk) {
+        await fetch(`/api/transactions/${createdTx.id}`, { method: 'DELETE' }).catch(() => {});
+        throw new Error('inv_failed');
+      }
+
+      setState((prev) =>
+        prev ? { ...prev, transactions: [createdTx, ...prev.transactions] } : prev
+      );
+
+      scheduleUndoableDelete({
+        label: `+${formatBRL(amount)} guardados em "${inv.name}"`,
+        undo: () => {
+          setState((prev) =>
+            prev
+              ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== createdTx.id) }
+              : prev
+          );
+          void fetch(`/api/transactions/${createdTx.id}`, { method: 'DELETE' }).catch(() => {});
+          void handleUpdateInvestment(inv.id, {
+            amountInvested: prevInvested,
+            currentValue: prevCurrent,
+          });
+        },
+        commit: async () => {},
+      });
+    } catch {
+      notifyError('Não foi possível registrar o depósito no cofrinho.');
+    } finally {
+      setBusyPayIds((prev) => {
+        const next = new Set(prev);
+        next.delete(inv.id);
+        return next;
+      });
+    }
+  }
+
   async function handleAddInvestment(item: InvestmentItem): Promise<boolean> {
     try {
       const res = await fetch('/api/investments', {
@@ -828,6 +903,11 @@ export function FinanceApp() {
             onPayRecurringBill={handlePayRecurringBill}
             onAdjustPendingTx={handleAdjustPendingTx}
             onAdjustRecurringBillMonth={handleAdjustRecurringBillMonth}
+            onDepositGoal={handleDepositGoal}
+            onGoToPortfolio={() => {
+              setInvestSubTab('portfolio');
+              setActiveTab('investments');
+            }}
             onOpenQuickAdd={(kind) => {
               setEditingTx(null);
               setQuickAddKind(kind);

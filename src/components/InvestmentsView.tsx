@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Lock,
   Pencil,
+  PiggyBank,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -74,10 +75,13 @@ export function InvestmentsView({
   const [simDays, setSimDays] = useState(180);
 
   const [showAddForm, setShowAddForm] = useState(false);
+  const [addMode, setAddMode] = useState<'investment' | 'goal'>('investment');
   const [name, setName] = useState('');
   const [institution, setInstitution] = useState('');
   const [type, setType] = useState<InvestmentType>('cdb_liquidez');
   const [amountStr, setAmountStr] = useState('');
+  const [targetAmountStr, setTargetAmountStr] = useState('');
+  const [monthlyGoalStr, setMonthlyGoalStr] = useState('');
   const [rateLabel, setRateLabel] = useState('');
   const [liquidity, setLiquidity] = useState<LiquidityTier>('imediata_d0');
   const [isTaxFree, setIsTaxFree] = useState(false);
@@ -132,9 +136,26 @@ export function InvestmentsView({
     e.preventDefault();
     if (savingInv) return;
     setInvError(null);
-    const val = parseBRLInput(amountStr);
-    if (!name.trim() || !Number.isFinite(val) || val <= 0) {
-      setInvError('Informe o nome e um valor investido maior que zero.');
+    const isGoal = addMode === 'goal';
+    const val = amountStr.trim() === '' && isGoal ? 0 : parseBRLInput(amountStr);
+    const targetVal = targetAmountStr.trim() ? parseBRLInput(targetAmountStr) : 0;
+    const monthlyVal = monthlyGoalStr.trim() ? parseBRLInput(monthlyGoalStr) : 0;
+
+    if (!name.trim()) {
+      setInvError(isGoal ? 'Informe o nome do cofrinho (ex: TV Nova).' : 'Informe o nome do investimento.');
+      return;
+    }
+    if (isGoal) {
+      if (!Number.isFinite(val) || val < 0) {
+        setInvError('Informe um valor inicial válido (zero ou maior).');
+        return;
+      }
+      if ((!Number.isFinite(targetVal) || targetVal <= 0) && (!Number.isFinite(monthlyVal) || monthlyVal <= 0)) {
+        setInvError('Informe a meta total ou quanto pretende guardar por mês.');
+        return;
+      }
+    } else if (!Number.isFinite(val) || val <= 0) {
+      setInvError('Informe um valor investido maior que zero.');
       return;
     }
 
@@ -142,14 +163,16 @@ export function InvestmentsView({
     const ok = await onAddInvestment({
       id: createId('inv'),
       name: name.trim(),
-      institution: institution.trim() || 'Instituição',
-      type,
+      institution: institution.trim() || (isGoal ? 'C6 Carbon DI' : 'C6 Bank'),
+      type: isGoal ? 'outro' : type,
       amountInvested: val,
       currentValue: val,
       rateLabel: rateLabel.trim() || '100% CDI',
-      isTaxFree,
-      liquidity,
+      isTaxFree: isGoal ? false : isTaxFree,
+      liquidity: isGoal ? 'imediata_d0' : liquidity,
       startDate: getTodayISO(),
+      targetAmount: isGoal && targetVal > 0 ? targetVal : null,
+      monthlyGoal: isGoal && monthlyVal > 0 ? monthlyVal : null,
     });
     setSavingInv(false);
 
@@ -158,6 +181,8 @@ export function InvestmentsView({
       setInstitution('');
       setRateLabel('');
       setAmountStr('');
+      setTargetAmountStr('');
+      setMonthlyGoalStr('');
       setShowAddForm(false);
       setSubTab('portfolio');
     } else {
@@ -198,6 +223,7 @@ export function InvestmentsView({
   }
 
   function handlePrefillFromSimulator(opt: (typeof RESEARCHED_INVESTMENTS)[number]) {
+    setAddMode('investment');
     setName(opt.name);
     setInstitution(opt.institution);
     setAmountStr(simAmount > 0 ? numberToCurrencyMask(simAmount) : '');
@@ -593,34 +619,73 @@ export function InvestmentsView({
               onSubmit={handleSaveInvestment}
               className="space-y-3 rounded-2xl border border-hairline bg-surface p-4"
             >
+              <div className="grid grid-cols-2 gap-1.5 rounded-full border border-hairline bg-obsidian p-1">
+                <button
+                  type="button"
+                  aria-pressed={addMode === 'investment'}
+                  onClick={() => {
+                    setAddMode('investment');
+                    setInvError(null);
+                  }}
+                  className={`h-11 whitespace-nowrap rounded-full px-2 text-xs font-bold transition ${
+                    addMode === 'investment'
+                      ? 'bg-ink text-obsidian'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  Reserva / CDB
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={addMode === 'goal'}
+                  onClick={() => {
+                    setAddMode('goal');
+                    setInvError(null);
+                  }}
+                  className={`h-11 whitespace-nowrap rounded-full px-2 text-xs font-bold transition ${
+                    addMode === 'goal'
+                      ? 'bg-mint text-obsidian'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  Cofrinho / Meta
+                </button>
+              </div>
+
               {invError && (
                 <p role="alert" className="text-xs font-semibold text-coral">
                   {invError}
                 </p>
               )}
+
               <div>
                 <label htmlFor="inv-name" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                  Nome do investimento
+                  {addMode === 'goal' ? 'Objetivo do cofrinho' : 'Nome do investimento'}
                 </label>
                 <input
                   id="inv-name"
                   type="text"
-                  placeholder="Ex: CDB Liquidez Diária"
+                  placeholder={
+                    addMode === 'goal'
+                      ? 'Ex: TV Nova, Viagem, Celular...'
+                      : 'Ex: CDB Liquidez Diária, Limite Garantido...'
+                  }
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
                   className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
                 />
               </div>
+
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label htmlFor="inv-inst" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                    Banco / Corretora
+                    {addMode === 'goal' ? 'Onde fica guardado' : 'Banco / Corretora'}
                   </label>
                   <input
                     id="inv-inst"
                     type="text"
-                    placeholder="Ex: C6, Nubank, Sofisa"
+                    placeholder={addMode === 'goal' ? 'Ex: C6 Carbon DI' : 'Ex: C6, Nubank, Sofisa'}
                     value={institution}
                     onChange={(e) => setInstitution(e.target.value)}
                     className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
@@ -628,7 +693,7 @@ export function InvestmentsView({
                 </div>
                 <div>
                   <label htmlFor="inv-amount" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                    Valor atual (R$)
+                    {addMode === 'goal' ? 'Já guardado (R$)' : 'Valor atual (R$)'}
                   </label>
                   <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
                     <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
@@ -639,92 +704,144 @@ export function InvestmentsView({
                       placeholder="0,00"
                       value={amountStr}
                       onChange={(e) => setAmountStr(formatCurrencyMask(e.target.value))}
-                      required
+                      required={addMode === 'investment'}
                       className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="inv-rate" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                    Taxa / Rendimento
-                  </label>
-                  <input
-                    id="inv-rate"
-                    type="text"
-                    placeholder="Ex: 102% CDI"
-                    value={rateLabel}
-                    onChange={(e) => setRateLabel(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="inv-liq" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                    Resgate / Liquidez
-                  </label>
-                  <select
-                    id="inv-liq"
-                    value={liquidity}
-                    onChange={(e) => setLiquidity(e.target.value as LiquidityTier)}
-                    className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
-                  >
-                    <option value="imediata_d0">Liquidez Imediata (D+0)</option>
-                    <option value="d1">Resgate D+1</option>
-                    <option value="curto_6m">Curto Prazo (6m)</option>
-                    <option value="medio_12m">Médio Prazo (12m)</option>
-                    <option value="longo">Longo Prazo (+2a)</option>
-                  </select>
-                </div>
-              </div>
+              {addMode === 'goal' ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="inv-target" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                        Meta total (R$)
+                      </label>
+                      <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                        <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
+                        <input
+                          id="inv-target"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="0,00"
+                          value={targetAmountStr}
+                          onChange={(e) => setTargetAmountStr(formatCurrencyMask(e.target.value))}
+                          className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="inv-monthly-goal" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                        Guardar / mês (opcional)
+                      </label>
+                      <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                        <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
+                        <input
+                          id="inv-monthly-goal"
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="0,00"
+                          value={monthlyGoalStr}
+                          onChange={(e) => setMonthlyGoalStr(formatCurrencyMask(e.target.value))}
+                          className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-ink-secondary">
+                    Se preencher <strong className="text-ink">Guardar / mês</strong>, o cofrinho
+                    aparece no Início em <span className="font-semibold text-mint">Menta</span> para
+                    guardar em 1 toque — sem contar como conta obrigatória.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="inv-rate" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                        Taxa / Rendimento
+                      </label>
+                      <input
+                        id="inv-rate"
+                        type="text"
+                        placeholder="Ex: 102% CDI"
+                        value={rateLabel}
+                        onChange={(e) => setRateLabel(e.target.value)}
+                        className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="inv-liq" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                        Resgate / Liquidez
+                      </label>
+                      <select
+                        id="inv-liq"
+                        value={liquidity}
+                        onChange={(e) => setLiquidity(e.target.value as LiquidityTier)}
+                        className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
+                      >
+                        <option value="imediata_d0">Liquidez Imediata (D+0)</option>
+                        <option value="d1">Resgate D+1</option>
+                        <option value="curto_6m">Curto Prazo (6m)</option>
+                        <option value="medio_12m">Médio Prazo (12m)</option>
+                        <option value="longo">Longo Prazo (+2a)</option>
+                      </select>
+                    </div>
+                  </div>
 
-              <div className="flex items-end justify-between gap-2">
-                <div className="flex-1">
-                  <label htmlFor="inv-type" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                    Tipo
-                  </label>
-                  <select
-                    id="inv-type"
-                    value={type}
-                    onChange={(e) => {
-                      const next = e.target.value as InvestmentType;
-                      setType(next);
-                      setIsTaxFree(next === 'lci_lca' || next === 'poupanca');
-                    }}
-                    className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink"
-                  >
-                    <option value="cdb_liquidez">CDB Liquidez Diária</option>
-                    <option value="tesouro_selic">Tesouro Selic</option>
-                    <option value="lci_lca">LCI / LCA</option>
-                    <option value="conta_remunerada">Conta Remunerada</option>
-                    <option value="etf_rf">ETF Renda Fixa</option>
-                    <option value="poupanca">Poupança</option>
-                    <option value="outro">Outro</option>
-                  </select>
-                </div>
+                  <div className="flex items-end justify-between gap-2">
+                    <div className="flex-1">
+                      <label htmlFor="inv-type" className="mb-1 block text-[11px] font-medium text-ink-secondary">
+                        Tipo
+                      </label>
+                      <select
+                        id="inv-type"
+                        value={type}
+                        onChange={(e) => {
+                          const next = e.target.value as InvestmentType;
+                          setType(next);
+                          setIsTaxFree(next === 'lci_lca' || next === 'poupanca');
+                        }}
+                        className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink"
+                      >
+                        <option value="cdb_liquidez">CDB Liquidez Diária</option>
+                        <option value="tesouro_selic">Tesouro Selic</option>
+                        <option value="lci_lca">LCI / LCA</option>
+                        <option value="conta_remunerada">Conta Remunerada</option>
+                        <option value="etf_rf">ETF Renda Fixa</option>
+                        <option value="poupanca">Poupança</option>
+                        <option value="outro">Outro</option>
+                      </select>
+                    </div>
 
-                <label
-                  htmlFor="inv-taxfree"
-                  className="flex min-h-[44px] items-center gap-2 text-xs text-ink-secondary"
-                >
-                  <input
-                    id="inv-taxfree"
-                    type="checkbox"
-                    checked={isTaxFree}
-                    onChange={(e) => setIsTaxFree(e.target.checked)}
-                    className="h-4 w-4 accent-mint"
-                  />
-                  Isento IR
-                </label>
-              </div>
+                    <label
+                      htmlFor="inv-taxfree"
+                      className="flex min-h-[44px] items-center gap-2 text-xs text-ink-secondary"
+                    >
+                      <input
+                        id="inv-taxfree"
+                        type="checkbox"
+                        checked={isTaxFree}
+                        onChange={(e) => setIsTaxFree(e.target.checked)}
+                        className="h-4 w-4 accent-mint"
+                      />
+                      Isento IR
+                    </label>
+                  </div>
+                </>
+              )}
 
               <button
                 type="submit"
                 disabled={savingInv}
                 className="h-11 w-full rounded-full bg-mint text-xs font-bold text-obsidian disabled:opacity-60"
               >
-                {savingInv ? 'Salvando...' : 'Adicionar à carteira'}
+                {savingInv
+                  ? 'Salvando...'
+                  : addMode === 'goal'
+                    ? 'Criar cofrinho'
+                    : 'Adicionar à carteira'}
               </button>
             </form>
           )}
@@ -742,25 +859,74 @@ export function InvestmentsView({
               {investments.map((inv) => {
                 const liq = LIQUIDITY_LABELS[inv.liquidity];
                 const isEditing = editingInvId === inv.id;
+                const isGoal = Boolean((inv.targetAmount ?? 0) > 0 || (inv.monthlyGoal ?? 0) > 0);
+                const targetAmt = inv.targetAmount ?? 0;
+                const pct = targetAmt > 0 ? Math.min(100, Math.round((inv.currentValue / targetAmt) * 100)) : 0;
+                const remaining = targetAmt > 0 ? Math.max(0, targetAmt - inv.currentValue) : 0;
+                const monthsLeft =
+                  remaining > 0 && (inv.monthlyGoal ?? 0) > 0
+                    ? Math.ceil(remaining / (inv.monthlyGoal as number))
+                    : 0;
+                const gain = Number((inv.currentValue - inv.amountInvested).toFixed(2));
 
                 return (
                   <div key={inv.id} className="space-y-2.5 p-4">
                     {/* Linha 1: Nome + Saldo (sem espremer no celular) */}
                     <div className="flex items-center justify-between gap-3">
-                      <p className="min-w-0 truncate text-[15px] font-bold text-ink">{inv.name}</p>
+                      <div className="flex min-w-0 items-center gap-2">
+                        {isGoal && <PiggyBank className="h-4 w-4 shrink-0 text-mint" />}
+                        <p className="min-w-0 truncate text-[15px] font-bold text-ink">{inv.name}</p>
+                      </div>
                       <span className="font-mono-num shrink-0 whitespace-nowrap text-[15px] font-bold text-mint">
                         {formatBRL(inv.currentValue, hideValues)}
                       </span>
                     </div>
 
+                    {/* Barra de progresso para Cofrinhos com meta */}
+                    {isGoal && targetAmt > 0 && (
+                      <div className="space-y-1">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-surface-elevated">
+                          <div
+                            className="h-full rounded-full bg-mint transition-all duration-300"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
+                          <span>
+                            Meta {formatBRL(targetAmt, hideValues)} ({pct}%)
+                          </span>
+                          <span className="whitespace-nowrap">
+                            {remaining <= 0
+                              ? 'Meta atingida!'
+                              : monthsLeft > 0
+                                ? `~${monthsLeft} ${monthsLeft === 1 ? 'mês' : 'meses'}`
+                                : `Faltam ${formatBRL(remaining, hideValues)}`}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Linha 2: Detalhes + Ações limpas */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-ink-secondary">
                         <span className="truncate">
-                          {inv.institution} • {inv.rateLabel}
+                          {inv.institution}
+                          {isGoal && (inv.monthlyGoal ?? 0) > 0
+                            ? ` • ${formatBRL(inv.monthlyGoal as number, hideValues)}/mês`
+                            : ` • ${inv.rateLabel}`}
                         </span>
+                        {!isGoal && gain !== 0 && (
+                          <span
+                            className={`font-mono-num shrink-0 text-[11px] font-semibold ${
+                              gain > 0 ? 'text-mint' : 'text-coral'
+                            }`}
+                          >
+                            {gain > 0 ? '+' : ''}
+                            {formatBRL(gain, hideValues)}
+                          </span>
+                        )}
                         <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
-                          {liq.short}
+                          {isGoal ? 'Cofrinho' : liq.short}
                         </span>
                       </div>
 

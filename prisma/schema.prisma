@@ -78,6 +78,8 @@ model Investment {
   liquidity      String // "imediata_d0" | "d1" | "curto_6m" | "medio_12m" | "longo"
   startDate      String
   maturityDate   String?
+  targetAmount   Float?
+  monthlyGoal    Float?
   notes          String?
   createdAt      DateTime @default(now())
 

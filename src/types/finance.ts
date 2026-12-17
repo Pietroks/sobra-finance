@@ -72,6 +72,8 @@ export interface InvestmentItem {
   liquidity: LiquidityTier;
   startDate: string; // YYYY-MM-DD
   maturityDate?: string; // YYYY-MM-DD
+  targetAmount?: number | null; // Meta do cofrinho (ex: TV R$ 3.000)
+  monthlyGoal?: number | null; // Quanto pretende guardar por mês (opcional)
   notes?: string;
 }
 
