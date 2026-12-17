@@ -91,6 +91,7 @@ export function InvestmentsView({
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
   const [editInvMode, setEditInvMode] = useState<'deposit' | 'balance' | 'details'>('deposit');
   const [editCurrentValStr, setEditCurrentValStr] = useState('');
+  const [editAmountInvestedStr, setEditAmountInvestedStr] = useState('');
   const [editName, setEditName] = useState('');
   const [editInstitution, setEditInstitution] = useState('');
   const [editType, setEditType] = useState<InvestmentType>('cdb_liquidez');
@@ -233,6 +234,7 @@ export function InvestmentsView({
     setEditInvMode(mode);
     const estVal = yieldMap.get(inv.id)?.estimatedCurrentValue ?? inv.currentValue;
     setEditCurrentValStr(mode === 'balance' ? numberToCurrencyMask(estVal) : '');
+    setEditAmountInvestedStr(numberToCurrencyMask(inv.amountInvested));
     setEditName(inv.name);
     setEditInstitution(inv.institution);
     setEditType(inv.type);
@@ -266,6 +268,8 @@ export function InvestmentsView({
           : `${String(safeCdi ?? 100).replace('.', ',')}% CDI`;
       const targetVal = editTargetStr.trim() ? parseBRLInput(editTargetStr) : 0;
       const monthlyVal = editMonthlyStr.trim() ? parseBRLInput(editMonthlyStr) : 0;
+      const appliedVal =
+        editAmountInvestedStr.trim() === '' ? 0 : parseBRLInput(editAmountInvestedStr);
 
       setSavingInv(true);
       const ok = await onUpdateInvestment(inv.id, {
@@ -274,6 +278,7 @@ export function InvestmentsView({
         type: editType,
         rateLabel: computedRateLabel,
         cdiPercentage: safeCdi ?? undefined,
+        ...(Number.isFinite(appliedVal) && appliedVal >= 0 ? { amountInvested: appliedVal } : {}),
         liquidity: editLiquidity,
         isTaxFree: editType === 'poupanca' ? true : editIsTaxFree,
         targetAmount: Number.isFinite(targetVal) && targetVal > 0 ? targetVal : null,
@@ -1260,6 +1265,30 @@ export function InvestmentsView({
                             <div className="grid grid-cols-2 gap-2">
                               <div>
                                 <label
+                                  htmlFor={`edit-inv-applied-${inv.id}`}
+                                  className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                                >
+                                  Valor aplicado (R$)
+                                </label>
+                                <div className="flex h-11 items-center gap-1 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                                  <span className="font-mono-num text-xs font-bold text-ink-muted">
+                                    R$
+                                  </span>
+                                  <input
+                                    id={`edit-inv-applied-${inv.id}`}
+                                    type="text"
+                                    inputMode="numeric"
+                                    placeholder="0,00"
+                                    value={editAmountInvestedStr}
+                                    onChange={(e) =>
+                                      setEditAmountInvestedStr(formatCurrencyMask(e.target.value))
+                                    }
+                                    className="font-mono-num w-full min-w-0 bg-transparent text-xs font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+                              <div>
+                                <label
                                   htmlFor={`edit-inv-target-${inv.id}`}
                                   className="mb-1 block text-[11px] font-medium text-ink-secondary"
                                 >
@@ -1282,29 +1311,29 @@ export function InvestmentsView({
                                   />
                                 </div>
                               </div>
-                              <div>
-                                <label
-                                  htmlFor={`edit-inv-monthly-${inv.id}`}
-                                  className="mb-1 block text-[11px] font-medium text-ink-secondary"
-                                >
-                                  Guardar / mês (opcional)
-                                </label>
-                                <div className="flex h-11 items-center gap-1 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
-                                  <span className="font-mono-num text-xs font-bold text-ink-muted">
-                                    R$
-                                  </span>
-                                  <input
-                                    id={`edit-inv-monthly-${inv.id}`}
-                                    type="text"
-                                    inputMode="numeric"
-                                    placeholder="0,00"
-                                    value={editMonthlyStr}
-                                    onChange={(e) =>
-                                      setEditMonthlyStr(formatCurrencyMask(e.target.value))
-                                    }
-                                    className="font-mono-num w-full min-w-0 bg-transparent text-xs font-bold text-ink placeholder:text-ink-muted focus:outline-none"
-                                  />
-                                </div>
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`edit-inv-monthly-${inv.id}`}
+                                className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                              >
+                                Guardar / mês (opcional — cofrinho)
+                              </label>
+                              <div className="flex h-11 items-center gap-1 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                                <span className="font-mono-num text-xs font-bold text-ink-muted">
+                                  R$
+                                </span>
+                                <input
+                                  id={`edit-inv-monthly-${inv.id}`}
+                                  type="text"
+                                  inputMode="numeric"
+                                  placeholder="0,00"
+                                  value={editMonthlyStr}
+                                  onChange={(e) =>
+                                    setEditMonthlyStr(formatCurrencyMask(e.target.value))
+                                  }
+                                  className="font-mono-num w-full min-w-0 bg-transparent text-xs font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                                />
                               </div>
                             </div>
 
