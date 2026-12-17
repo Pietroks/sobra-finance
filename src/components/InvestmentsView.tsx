@@ -27,6 +27,8 @@ import {
 } from '../lib/format';
 import {
   buildPersonalizedPlan,
+  estimatePortfolioYield,
+  parseCdiPercentage,
   RESEARCHED_INVESTMENTS,
   simulateInvestment,
 } from '../lib/investmentResearch';
@@ -82,13 +84,21 @@ export function InvestmentsView({
   const [amountStr, setAmountStr] = useState('');
   const [targetAmountStr, setTargetAmountStr] = useState('');
   const [monthlyGoalStr, setMonthlyGoalStr] = useState('');
-  const [rateLabel, setRateLabel] = useState('');
+  const [cdiPctStr, setCdiPctStr] = useState('100');
   const [liquidity, setLiquidity] = useState<LiquidityTier>('imediata_d0');
   const [isTaxFree, setIsTaxFree] = useState(false);
 
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
-  const [editInvMode, setEditInvMode] = useState<'deposit' | 'balance'>('deposit');
+  const [editInvMode, setEditInvMode] = useState<'deposit' | 'balance' | 'details'>('deposit');
   const [editCurrentValStr, setEditCurrentValStr] = useState('');
+  const [editName, setEditName] = useState('');
+  const [editInstitution, setEditInstitution] = useState('');
+  const [editType, setEditType] = useState<InvestmentType>('cdb_liquidez');
+  const [editCdiPctStr, setEditCdiPctStr] = useState('100');
+  const [editLiquidity, setEditLiquidity] = useState<LiquidityTier>('imediata_d0');
+  const [editIsTaxFree, setEditIsTaxFree] = useState(false);
+  const [editTargetStr, setEditTargetStr] = useState('');
+  const [editMonthlyStr, setEditMonthlyStr] = useState('');
   const [invError, setInvError] = useState<string | null>(null);
   const [editInvError, setEditInvError] = useState<string | null>(null);
   const [savingInv, setSavingInv] = useState(false);
@@ -105,9 +115,23 @@ export function InvestmentsView({
     }
   }, [freeSurplusThisMonth, hideValues]);
 
-  const totalCurrent = investments.reduce((s, i) => s + i.currentValue, 0);
+  const yieldMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof estimatePortfolioYield>>();
+    for (const inv of investments) {
+      map.set(inv.id, estimatePortfolioYield(inv, rates));
+    }
+    return map;
+  }, [investments, rates]);
+
+  const totalCurrent = investments.reduce(
+    (s, i) => s + (yieldMap.get(i.id)?.estimatedCurrentValue ?? i.currentValue),
+    0
+  );
   const totalInvested = investments.reduce((s, i) => s + i.amountInvested, 0);
-  const totalGain = totalCurrent - totalInvested;
+  const totalGain = Number((totalCurrent - totalInvested).toFixed(2));
+  const totalMonthlyNetYield = Number(
+    investments.reduce((s, i) => s + (yieldMap.get(i.id)?.estimatedMonthlyNet ?? 0), 0).toFixed(2)
+  );
 
   const plan = useMemo(
     () => buildPersonalizedPlan(monthlyMandatoryExpenses, investments, freeSurplusThisMonth),
@@ -159,6 +183,18 @@ export function InvestmentsView({
       return;
     }
 
+    const parsedCdi = Number(cdiPctStr.replace(',', '.'));
+    const safeCdi =
+      type === 'poupanca'
+        ? null
+        : Number.isFinite(parsedCdi) && parsedCdi > 0
+          ? parsedCdi
+          : 100;
+    const computedRateLabel =
+      !isGoal && type === 'poupanca'
+        ? 'Poupança'
+        : `${String(safeCdi ?? 100).replace('.', ',')}% CDI`;
+
     setSavingInv(true);
     const ok = await onAddInvestment({
       id: createId('inv'),
@@ -167,7 +203,8 @@ export function InvestmentsView({
       type: isGoal ? 'outro' : type,
       amountInvested: val,
       currentValue: val,
-      rateLabel: rateLabel.trim() || '100% CDI',
+      rateLabel: computedRateLabel,
+      cdiPercentage: isGoal ? 100 : (safeCdi ?? undefined),
       isTaxFree: isGoal ? false : isTaxFree,
       liquidity: isGoal ? 'imediata_d0' : liquidity,
       startDate: getTodayISO(),
@@ -179,7 +216,7 @@ export function InvestmentsView({
     if (ok) {
       setName('');
       setInstitution('');
-      setRateLabel('');
+      setCdiPctStr('100');
       setAmountStr('');
       setTargetAmountStr('');
       setMonthlyGoalStr('');
@@ -190,9 +227,67 @@ export function InvestmentsView({
     }
   }
 
+  function openInvEditor(inv: InvestmentItem, mode: 'deposit' | 'balance' | 'details' = 'deposit') {
+    setEditInvError(null);
+    setEditingInvId(inv.id);
+    setEditInvMode(mode);
+    const estVal = yieldMap.get(inv.id)?.estimatedCurrentValue ?? inv.currentValue;
+    setEditCurrentValStr(mode === 'balance' ? numberToCurrencyMask(estVal) : '');
+    setEditName(inv.name);
+    setEditInstitution(inv.institution);
+    setEditType(inv.type);
+    const parsedCdi = parseCdiPercentage(inv);
+    setEditCdiPctStr(parsedCdi !== null ? String(parsedCdi).replace('.', ',') : '100');
+    setEditLiquidity(inv.liquidity);
+    setEditIsTaxFree(inv.isTaxFree);
+    setEditTargetStr(inv.targetAmount ? numberToCurrencyMask(inv.targetAmount) : '');
+    setEditMonthlyStr(inv.monthlyGoal ? numberToCurrencyMask(inv.monthlyGoal) : '');
+  }
+
   async function handleSaveCurrentValue(inv: InvestmentItem) {
     if (savingInv) return;
     setEditInvError(null);
+
+    if (editInvMode === 'details') {
+      if (!editName.trim()) {
+        setEditInvError('Informe o nome do investimento.');
+        return;
+      }
+      const parsedCdi = Number(editCdiPctStr.replace(',', '.'));
+      const safeCdi =
+        editType === 'poupanca'
+          ? null
+          : Number.isFinite(parsedCdi) && parsedCdi > 0
+            ? parsedCdi
+            : 100;
+      const computedRateLabel =
+        editType === 'poupanca'
+          ? 'Poupança'
+          : `${String(safeCdi ?? 100).replace('.', ',')}% CDI`;
+      const targetVal = editTargetStr.trim() ? parseBRLInput(editTargetStr) : 0;
+      const monthlyVal = editMonthlyStr.trim() ? parseBRLInput(editMonthlyStr) : 0;
+
+      setSavingInv(true);
+      const ok = await onUpdateInvestment(inv.id, {
+        name: editName.trim(),
+        institution: editInstitution.trim() || 'C6 Bank',
+        type: editType,
+        rateLabel: computedRateLabel,
+        cdiPercentage: safeCdi ?? undefined,
+        liquidity: editLiquidity,
+        isTaxFree: editType === 'poupanca' ? true : editIsTaxFree,
+        targetAmount: Number.isFinite(targetVal) && targetVal > 0 ? targetVal : null,
+        monthlyGoal: Number.isFinite(monthlyVal) && monthlyVal > 0 ? monthlyVal : null,
+      });
+      setSavingInv(false);
+      if (ok) {
+        setEditingInvId(null);
+      } else {
+        setEditInvError('Não foi possível salvar os dados.');
+      }
+      return;
+    }
+
     const val =
       editInvMode === 'balance' && editCurrentValStr.trim() === ''
         ? 0
@@ -205,13 +300,18 @@ export function InvestmentsView({
       );
       return;
     }
+    const estVal = yieldMap.get(inv.id)?.estimatedCurrentValue ?? inv.currentValue;
     const patch =
       editInvMode === 'deposit'
         ? {
             amountInvested: Number((inv.amountInvested + val).toFixed(2)),
-            currentValue: Number((inv.currentValue + val).toFixed(2)),
+            currentValue: Number((estVal + val).toFixed(2)),
+            startDate: getTodayISO(),
           }
-        : { currentValue: val };
+        : {
+            currentValue: val,
+            startDate: getTodayISO(),
+          };
     setSavingInv(true);
     const ok = await onUpdateInvestment(inv.id, patch);
     setSavingInv(false);
@@ -227,7 +327,7 @@ export function InvestmentsView({
     setName(opt.name);
     setInstitution(opt.institution);
     setAmountStr(simAmount > 0 ? numberToCurrencyMask(simAmount) : '');
-    setRateLabel(opt.cdiPercent ? `${opt.cdiPercent}% CDI` : 'Poupança');
+    setCdiPctStr(opt.cdiPercent ? String(opt.cdiPercent).replace('.', ',') : '100');
     setLiquidity(opt.liquidity);
     setIsTaxFree(opt.isTaxFree);
     setType(
@@ -258,14 +358,19 @@ export function InvestmentsView({
             <h1 className="font-mono-num mt-1.5 text-3xl font-bold text-ink">
               {formatBRL(totalCurrent, hideValues)}
             </h1>
-            {totalGain !== 0 && (
-              <p
-                className={`font-mono-num mt-1 text-xs font-semibold ${
-                  totalGain >= 0 ? 'text-mint' : 'text-coral'
-                }`}
-              >
-                {totalGain >= 0 ? '+' : ''}
-                {formatBRL(totalGain, hideValues)} acumulado
+            {(totalGain !== 0 || totalMonthlyNetYield > 0) && (
+              <p className="font-mono-num mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold">
+                {totalGain !== 0 && (
+                  <span className={totalGain >= 0 ? 'text-mint' : 'text-coral'}>
+                    {totalGain >= 0 ? '+' : ''}
+                    {formatBRL(totalGain, hideValues)} lucro
+                  </span>
+                )}
+                {totalMonthlyNetYield > 0 && (
+                  <span className="text-ink-secondary">
+                    ~+{formatBRL(totalMonthlyNetYield, hideValues)}/mês líq.
+                  </span>
+                )}
               </p>
             )}
           </div>
@@ -760,16 +865,30 @@ export function InvestmentsView({
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label htmlFor="inv-rate" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                        Taxa / Rendimento
+                        Rendimento
                       </label>
-                      <input
-                        id="inv-rate"
-                        type="text"
-                        placeholder="Ex: 102% CDI"
-                        value={rateLabel}
-                        onChange={(e) => setRateLabel(e.target.value)}
-                        className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-                      />
+                      {type === 'poupanca' ? (
+                        <div className="flex h-11 items-center rounded-xl border border-hairline bg-obsidian/60 px-3 text-xs font-medium text-ink-secondary">
+                          Regra oficial da Poupança
+                        </div>
+                      ) : (
+                        <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                          <input
+                            id="inv-rate"
+                            type="text"
+                            inputMode="decimal"
+                            placeholder="100"
+                            value={cdiPctStr}
+                            onChange={(e) =>
+                              setCdiPctStr(e.target.value.replace(/[^\d.,]/g, '').slice(0, 6))
+                            }
+                            className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                          />
+                          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-ink-muted">
+                            % do CDI
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="inv-liq" className="mb-1 block text-[11px] font-medium text-ink-secondary">
@@ -859,15 +978,18 @@ export function InvestmentsView({
               {investments.map((inv) => {
                 const liq = LIQUIDITY_LABELS[inv.liquidity];
                 const isEditing = editingInvId === inv.id;
+                const est = yieldMap.get(inv.id);
+                const displayCurrent = est?.estimatedCurrentValue ?? inv.currentValue;
+                const displayGain = est?.totalNetGain ?? Number((inv.currentValue - inv.amountInvested).toFixed(2));
+                const monthlyNet = est?.estimatedMonthlyNet ?? 0;
                 const isGoal = Boolean((inv.targetAmount ?? 0) > 0 || (inv.monthlyGoal ?? 0) > 0);
                 const targetAmt = inv.targetAmount ?? 0;
-                const pct = targetAmt > 0 ? Math.min(100, Math.round((inv.currentValue / targetAmt) * 100)) : 0;
-                const remaining = targetAmt > 0 ? Math.max(0, targetAmt - inv.currentValue) : 0;
+                const pct = targetAmt > 0 ? Math.min(100, Math.round((displayCurrent / targetAmt) * 100)) : 0;
+                const remaining = targetAmt > 0 ? Math.max(0, targetAmt - displayCurrent) : 0;
                 const monthsLeft =
                   remaining > 0 && (inv.monthlyGoal ?? 0) > 0
                     ? Math.ceil(remaining / (inv.monthlyGoal as number))
                     : 0;
-                const gain = Number((inv.currentValue - inv.amountInvested).toFixed(2));
 
                 return (
                   <div key={inv.id} className="space-y-2.5 p-4">
@@ -878,7 +1000,7 @@ export function InvestmentsView({
                         <p className="min-w-0 truncate text-[15px] font-bold text-ink">{inv.name}</p>
                       </div>
                       <span className="font-mono-num shrink-0 whitespace-nowrap text-[15px] font-bold text-mint">
-                        {formatBRL(inv.currentValue, hideValues)}
+                        {formatBRL(displayCurrent, hideValues)}
                       </span>
                     </div>
 
@@ -915,14 +1037,19 @@ export function InvestmentsView({
                             ? ` • ${formatBRL(inv.monthlyGoal as number, hideValues)}/mês`
                             : ` • ${inv.rateLabel}`}
                         </span>
-                        {!isGoal && gain !== 0 && (
+                        {displayGain !== 0 && (
                           <span
                             className={`font-mono-num shrink-0 text-[11px] font-semibold ${
-                              gain > 0 ? 'text-mint' : 'text-coral'
+                              displayGain > 0 ? 'text-mint' : 'text-coral'
                             }`}
                           >
-                            {gain > 0 ? '+' : ''}
-                            {formatBRL(gain, hideValues)}
+                            {displayGain > 0 ? '+' : ''}
+                            {formatBRL(displayGain, hideValues)}
+                          </span>
+                        )}
+                        {monthlyNet > 0 && (
+                          <span className="font-mono-num shrink-0 text-[11px] text-ink-muted">
+                            ~+{formatBRL(monthlyNet, hideValues)}/mês
                           </span>
                         )}
                         <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-bold text-ink-secondary">
@@ -933,14 +1060,9 @@ export function InvestmentsView({
                       <div className="flex shrink-0 items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => {
-                            setEditInvError(null);
-                            setEditingInvId(inv.id);
-                            setEditInvMode('deposit');
-                            setEditCurrentValStr('');
-                          }}
+                          onClick={() => openInvEditor(inv, 'deposit')}
                           className="flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary hover:text-ink"
-                          aria-label={`Aportar ou atualizar ${inv.name}`}
+                          aria-label={`Aportar ou editar ${inv.name}`}
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -961,14 +1083,14 @@ export function InvestmentsView({
                           e.preventDefault();
                           handleSaveCurrentValue(inv);
                         }}
-                        className="mt-2 space-y-2 border-t border-hairline pt-3"
+                        className="mt-2 space-y-2.5 border-t border-hairline pt-3"
                       >
                         {editInvError && (
                           <p role="alert" className="text-xs font-semibold text-coral">
                             {editInvError}
                           </p>
                         )}
-                        <div className="grid grid-cols-2 gap-1 rounded-full border border-hairline bg-obsidian p-1">
+                        <div className="grid grid-cols-3 gap-1 rounded-full border border-hairline bg-obsidian p-1">
                           <button
                             type="button"
                             onClick={() => {
@@ -976,68 +1098,290 @@ export function InvestmentsView({
                               setEditInvMode('deposit');
                               setEditCurrentValStr('');
                             }}
-                            className={`h-11 rounded-full text-xs font-bold ${
+                            className={`h-11 whitespace-nowrap rounded-full px-1 text-xs font-bold ${
                               editInvMode === 'deposit'
                                 ? 'bg-mint text-obsidian'
                                 : 'text-ink-secondary'
                             }`}
                           >
-                            + Novo aporte
+                            + Aporte
                           </button>
                           <button
                             type="button"
                             onClick={() => {
                               setEditInvError(null);
                               setEditInvMode('balance');
-                              setEditCurrentValStr(numberToCurrencyMask(inv.currentValue));
+                              setEditCurrentValStr(numberToCurrencyMask(displayCurrent));
                             }}
-                            className={`h-11 rounded-full text-xs font-bold ${
+                            className={`h-11 whitespace-nowrap rounded-full px-1 text-xs font-bold ${
                               editInvMode === 'balance'
                                 ? 'bg-ink text-obsidian'
                                 : 'text-ink-secondary'
                             }`}
                           >
-                            Atualizar saldo
+                            Saldo
                           </button>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-mint/50 bg-obsidian px-3">
-                            <span className="font-mono-num text-xs font-bold text-ink-muted">
-                              R$
-                            </span>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              aria-label={
-                                editInvMode === 'deposit'
-                                  ? 'Valor do novo aporte (R$)'
-                                  : 'Novo saldo atualizado (R$)'
-                              }
-                              placeholder="0,00"
-                              value={editCurrentValStr}
-                              onChange={(e) =>
-                                setEditCurrentValStr(formatCurrencyMask(e.target.value))
-                              }
-                              className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
-                            />
-                          </div>
                           <button
                             type="button"
-                            onClick={() => setEditingInvId(null)}
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary"
-                            aria-label="Cancelar"
+                            onClick={() => {
+                              setEditInvError(null);
+                              setEditInvMode('details');
+                            }}
+                            className={`h-11 whitespace-nowrap rounded-full px-1 text-xs font-bold ${
+                              editInvMode === 'details'
+                                ? 'bg-ink text-obsidian'
+                                : 'text-ink-secondary'
+                            }`}
                           >
-                            <X className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="submit"
-                            disabled={savingInv}
-                            className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian disabled:opacity-60"
-                          >
-                            <Check className="h-4 w-4" />
-                            Salvar
+                            Dados
                           </button>
                         </div>
+
+                        {editInvMode === 'details' ? (
+                          <div className="space-y-2.5">
+                            <div>
+                              <label
+                                htmlFor={`edit-inv-name-${inv.id}`}
+                                className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                              >
+                                Nome
+                              </label>
+                              <input
+                                id={`edit-inv-name-${inv.id}`}
+                                type="text"
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label
+                                  htmlFor={`edit-inv-inst-${inv.id}`}
+                                  className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                                >
+                                  Banco / Onde fica
+                                </label>
+                                <input
+                                  id={`edit-inv-inst-${inv.id}`}
+                                  type="text"
+                                  value={editInstitution}
+                                  onChange={(e) => setEditInstitution(e.target.value)}
+                                  className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor={`edit-inv-cdi-${inv.id}`}
+                                  className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                                >
+                                  Rendimento
+                                </label>
+                                {editType === 'poupanca' ? (
+                                  <div className="flex h-11 items-center rounded-xl border border-hairline bg-obsidian/60 px-3 text-xs text-ink-secondary">
+                                    Poupança
+                                  </div>
+                                ) : (
+                                  <div className="flex h-11 items-center gap-1 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                                    <input
+                                      id={`edit-inv-cdi-${inv.id}`}
+                                      type="text"
+                                      inputMode="decimal"
+                                      placeholder="100"
+                                      value={editCdiPctStr}
+                                      onChange={(e) =>
+                                        setEditCdiPctStr(
+                                          e.target.value.replace(/[^\d.,]/g, '').slice(0, 6)
+                                        )
+                                      }
+                                      className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink focus:outline-none"
+                                    />
+                                    <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-ink-muted">
+                                      % CDI
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label
+                                  htmlFor={`edit-inv-type-${inv.id}`}
+                                  className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                                >
+                                  Tipo
+                                </label>
+                                <select
+                                  id={`edit-inv-type-${inv.id}`}
+                                  value={editType}
+                                  onChange={(e) => {
+                                    const next = e.target.value as InvestmentType;
+                                    setEditType(next);
+                                    if (next === 'lci_lca' || next === 'poupanca') {
+                                      setEditIsTaxFree(true);
+                                    }
+                                  }}
+                                  className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-2.5 text-xs text-ink"
+                                >
+                                  <option value="cdb_liquidez">CDB Liq. Diária</option>
+                                  <option value="tesouro_selic">Tesouro Selic</option>
+                                  <option value="lci_lca">LCI / LCA</option>
+                                  <option value="conta_remunerada">Conta Remunerada</option>
+                                  <option value="etf_rf">ETF Renda Fixa</option>
+                                  <option value="poupanca">Poupança</option>
+                                  <option value="outro">Outro / Fundo DI</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor={`edit-inv-liq-${inv.id}`}
+                                  className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                                >
+                                  Liquidez
+                                </label>
+                                <select
+                                  id={`edit-inv-liq-${inv.id}`}
+                                  value={editLiquidity}
+                                  onChange={(e) =>
+                                    setEditLiquidity(e.target.value as LiquidityTier)
+                                  }
+                                  className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-2.5 text-xs text-ink"
+                                >
+                                  <option value="imediata_d0">Imediata (D+0)</option>
+                                  <option value="d1">Resgate D+1</option>
+                                  <option value="curto_6m">Curto (6m)</option>
+                                  <option value="medio_12m">Médio (12m)</option>
+                                  <option value="longo">Longo (+2a)</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label
+                                  htmlFor={`edit-inv-target-${inv.id}`}
+                                  className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                                >
+                                  Meta total (opcional)
+                                </label>
+                                <div className="flex h-11 items-center gap-1 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                                  <span className="font-mono-num text-xs font-bold text-ink-muted">
+                                    R$
+                                  </span>
+                                  <input
+                                    id={`edit-inv-target-${inv.id}`}
+                                    type="text"
+                                    inputMode="numeric"
+                                    placeholder="0,00"
+                                    value={editTargetStr}
+                                    onChange={(e) =>
+                                      setEditTargetStr(formatCurrencyMask(e.target.value))
+                                    }
+                                    className="font-mono-num w-full min-w-0 bg-transparent text-xs font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+                              <div>
+                                <label
+                                  htmlFor={`edit-inv-monthly-${inv.id}`}
+                                  className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                                >
+                                  Guardar / mês (opcional)
+                                </label>
+                                <div className="flex h-11 items-center gap-1 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                                  <span className="font-mono-num text-xs font-bold text-ink-muted">
+                                    R$
+                                  </span>
+                                  <input
+                                    id={`edit-inv-monthly-${inv.id}`}
+                                    type="text"
+                                    inputMode="numeric"
+                                    placeholder="0,00"
+                                    value={editMonthlyStr}
+                                    onChange={(e) =>
+                                      setEditMonthlyStr(formatCurrencyMask(e.target.value))
+                                    }
+                                    className="font-mono-num w-full min-w-0 bg-transparent text-xs font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 pt-0.5">
+                              <label
+                                htmlFor={`edit-inv-tax-${inv.id}`}
+                                className="flex min-h-[44px] items-center gap-2 text-xs text-ink-secondary"
+                              >
+                                <input
+                                  id={`edit-inv-tax-${inv.id}`}
+                                  type="checkbox"
+                                  checked={editIsTaxFree}
+                                  onChange={(e) => setEditIsTaxFree(e.target.checked)}
+                                  className="h-4 w-4 accent-mint"
+                                />
+                                Isento de IR
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingInvId(null)}
+                                  className="flex h-11 items-center gap-1 rounded-full border border-hairline bg-surface-elevated px-3.5 text-xs font-semibold text-ink-secondary"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={savingInv}
+                                  className="flex h-11 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian disabled:opacity-60"
+                                >
+                                  <Check className="h-4 w-4" />
+                                  Salvar
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-mint/50 bg-obsidian px-3">
+                              <span className="font-mono-num text-xs font-bold text-ink-muted">
+                                R$
+                              </span>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                aria-label={
+                                  editInvMode === 'deposit'
+                                    ? 'Valor do novo aporte (R$)'
+                                    : 'Novo saldo atualizado (R$)'
+                                }
+                                placeholder="0,00"
+                                value={editCurrentValStr}
+                                onChange={(e) =>
+                                  setEditCurrentValStr(formatCurrencyMask(e.target.value))
+                                }
+                                className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setEditingInvId(null)}
+                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-ink-secondary"
+                              aria-label="Cancelar"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={savingInv}
+                              className="flex h-11 shrink-0 items-center gap-1 rounded-full bg-mint px-4 text-xs font-bold text-obsidian disabled:opacity-60"
+                            >
+                              <Check className="h-4 w-4" />
+                              Salvar
+                            </button>
+                          </div>
+                        )}
                       </form>
                     )}
                   </div>

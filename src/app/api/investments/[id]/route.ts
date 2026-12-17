@@ -35,6 +35,15 @@ export async function PATCH(
         ? { amountInvested: body.amountInvested }
         : {}),
       ...(typeof body.rateLabel === 'string' ? { rateLabel: body.rateLabel.trim() } : {}),
+      ...(body.cdiPercentage === null
+        ? { cdiPercentage: null }
+        : typeof body.cdiPercentage === 'number' && Number.isFinite(body.cdiPercentage)
+          ? { cdiPercentage: body.cdiPercentage }
+          : {}),
+      ...(typeof body.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.startDate)
+        ? { startDate: body.startDate }
+        : {}),
+      ...(typeof body.type === 'string' ? { type: body.type } : {}),
       ...(typeof body.liquidity === 'string' ? { liquidity: body.liquidity } : {}),
       ...(typeof body.isTaxFree === 'boolean' ? { isTaxFree: body.isTaxFree } : {}),
       ...(body.targetAmount === null

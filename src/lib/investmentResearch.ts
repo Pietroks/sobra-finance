@@ -283,6 +283,80 @@ export function simulateInvestment(
   };
 }
 
+export interface PortfolioYieldEstimate {
+  cdiPercent: number | null;
+  daysElapsed: number;
+  accruedNet: number;
+  estimatedCurrentValue: number;
+  totalNetGain: number;
+  estimatedMonthlyNet: number;
+}
+
+export function parseCdiPercentage(
+  inv: Pick<InvestmentItem, 'cdiPercentage' | 'rateLabel' | 'type'>
+): number | null {
+  if (inv.type === 'poupanca') return null;
+  if (typeof inv.cdiPercentage === 'number' && Number.isFinite(inv.cdiPercentage) && inv.cdiPercentage > 0) {
+    return inv.cdiPercentage;
+  }
+  const match = (inv.rateLabel || '').replace(',', '.').match(/(\d+(?:\.\d+)?)/);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 100;
+}
+
+export function estimatePortfolioYield(
+  inv: InvestmentItem,
+  rates: MarketRates
+): PortfolioYieldEstimate {
+  const cdiPercent = parseCdiPercentage(inv);
+  const isTaxFreeEffective = inv.isTaxFree || inv.type === 'poupanca';
+  const annualGrossRate =
+    inv.type === 'poupanca'
+      ? 0.079
+      : (rates.cdi * ((cdiPercent ?? 100) / 100)) / 100;
+
+  let daysElapsed = 0;
+  if (inv.startDate && /^\d{4}-\d{2}-\d{2}$/.test(inv.startDate)) {
+    const startMs = new Date(`${inv.startDate}T00:00:00`).getTime();
+    const now = new Date();
+    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    if (Number.isFinite(startMs) && todayMs > startMs) {
+      daysElapsed = Math.floor((todayMs - startMs) / (1000 * 60 * 60 * 24));
+    }
+  }
+
+  let accruedNet = 0;
+  if (daysElapsed > 0 && inv.currentValue > 0 && annualGrossRate > 0) {
+    const grossAccrued = inv.currentValue * (Math.pow(1 + annualGrossRate, daysElapsed / 365) - 1);
+    const iof = !isTaxFreeEffective && daysElapsed < 30 ? grossAccrued * getIofRateByDays(daysElapsed) : 0;
+    const afterIof = Math.max(grossAccrued - iof, 0);
+    const ir = !isTaxFreeEffective ? afterIof * getIrRateByDays(daysElapsed) : 0;
+    accruedNet = Number(Math.max(afterIof - ir, 0).toFixed(2));
+  }
+
+  const estimatedCurrentValue = Number((inv.currentValue + accruedNet).toFixed(2));
+  const totalNetGain = Number((estimatedCurrentValue - inv.amountInvested).toFixed(2));
+
+  let estimatedMonthlyNet = 0;
+  if (estimatedCurrentValue > 0 && annualGrossRate > 0) {
+    const grossMonth = estimatedCurrentValue * (Math.pow(1 + annualGrossRate, 30 / 365) - 1);
+    const irRateMonth = isTaxFreeEffective ? 0 : getIrRateByDays(Math.max(daysElapsed + 30, 30));
+    estimatedMonthlyNet = Number(Math.max(grossMonth * (1 - irRateMonth), 0).toFixed(2));
+  }
+
+  return {
+    cdiPercent,
+    daysElapsed,
+    accruedNet,
+    estimatedCurrentValue,
+    totalNetGain,
+    estimatedMonthlyNet,
+  };
+}
+
 export interface PersonalizedRecommendation {
   step: number;
   title: string;
