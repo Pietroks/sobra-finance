@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Pencil, Plus } from 'lucide-react';
+import { Check, Pencil, Plus, X } from 'lucide-react';
 import { FinanceState, RecurringBill, Transaction } from '../types/finance';
 import {
   FutureMonthProjection,
@@ -30,6 +30,12 @@ interface HomeViewProps {
   onReconcileTodayBalance: (targetTodayBalance: number) => void;
   onTogglePaid: (txId: string) => void;
   onPayRecurringBill: (bill: RecurringBill) => void;
+  onAdjustPendingTx: (txId: string, amount: number, isPaid: boolean) => Promise<boolean>;
+  onAdjustRecurringBillMonth: (
+    bill: RecurringBill,
+    amount: number,
+    isPaid: boolean
+  ) => Promise<boolean>;
   onOpenQuickAdd: (kind: 'expense' | 'income') => void;
   onGoToInvestSimulator: () => void;
   onGoToBills: () => void;
@@ -53,6 +59,8 @@ export function HomeView({
   onReconcileTodayBalance,
   onTogglePaid,
   onPayRecurringBill,
+  onAdjustPendingTx,
+  onAdjustRecurringBillMonth,
   onOpenQuickAdd,
   onGoToInvestSimulator,
   onGoToBills,
@@ -62,6 +70,10 @@ export function HomeView({
   const [balanceInput, setBalanceInput] = useState(String(summary.currentCashBalance.toFixed(2)));
   const [balanceIsNegative, setBalanceIsNegative] = useState(false);
   const [balanceError, setBalanceError] = useState<string | null>(null);
+
+  const [adjustingItemId, setAdjustingItemId] = useState<string | null>(null);
+  const [adjustAmountStr, setAdjustAmountStr] = useState('');
+  const [adjustError, setAdjustError] = useState<string | null>(null);
 
   const todayDay = new Date().getDate();
 
@@ -138,6 +150,29 @@ export function HomeView({
     setBalanceError(null);
     onReconcileTodayBalance(signedVal);
     setEditingBalance(false);
+  }
+
+  function openItemAdjust(item: UnifiedMandatoryItem) {
+    const currentAmount = item.kind === 'tx' ? item.tx.amount : item.bill.amount;
+    setAdjustError(null);
+    setAdjustAmountStr(numberToCurrencyMask(currentAmount));
+    setAdjustingItemId((prev) => (prev === item.id ? null : item.id));
+  }
+
+  async function submitItemAdjust(item: UnifiedMandatoryItem, markAsPaid: boolean) {
+    const amount = parseBRLInput(adjustAmountStr);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setAdjustError('Informe um valor maior que zero.');
+      return;
+    }
+    setAdjustError(null);
+    const ok =
+      item.kind === 'tx'
+        ? await onAdjustPendingTx(item.tx.id, amount, markAsPaid)
+        : await onAdjustRecurringBillMonth(item.bill, amount, markAsPaid);
+    if (ok) {
+      setAdjustingItemId(null);
+    }
   }
 
   return (
@@ -441,8 +476,10 @@ export function HomeView({
             {upcomingItems.map((item) => {
               const isOverdue = isCurrentMonth && item.day < todayDay;
               const isBusy = busyPayIds.has(item.id);
+              const isAdjusting = adjustingItemId === item.id;
               const title = item.kind === 'tx' ? item.tx.title : item.bill.title;
               const amount = item.kind === 'tx' ? item.tx.amount : item.bill.amount;
+              const isCardEstimate = item.kind === 'bill' && item.bill.category === 'cartao';
               const dayStr =
                 item.kind === 'tx'
                   ? formatShortDate(item.tx.date).slice(0, 2)
@@ -451,46 +488,124 @@ export function HomeView({
               return (
                 <div
                   key={item.id}
-                  className={`flex items-center justify-between gap-2.5 px-3.5 py-3 ${
-                    isBusy ? 'opacity-50' : ''
-                  }`}
+                  className={`px-3.5 py-3 ${isBusy ? 'opacity-50' : ''}`}
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() =>
-                        item.kind === 'tx'
-                          ? onTogglePaid(item.tx.id)
-                          : onPayRecurringBill(item.bill)
-                      }
-                      className="group -ml-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated disabled:opacity-50"
-                      aria-label={`Marcar ${title} como pago`}
-                    >
-                      <span className="flex h-6 w-6 items-center justify-center rounded-full border border-hairline-strong bg-transparent transition group-hover:border-mint">
-                        <Check className="h-3.5 w-3.5 text-mint opacity-0 transition group-hover:opacity-100" />
-                      </span>
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-semibold text-ink">{title}</p>
-                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-secondary">
-                        <span
-                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                            isOverdue ? 'bg-coral' : 'bg-amber-bill'
-                          }`}
-                        />
-                        <span className={isOverdue ? 'font-semibold text-coral' : ''}>
-                          {isOverdue ? `Venceu dia ${dayStr}` : `Dia ${dayStr}`}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          item.kind === 'tx'
+                            ? onTogglePaid(item.tx.id)
+                            : onPayRecurringBill(item.bill)
+                        }
+                        className="group -ml-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated disabled:opacity-50"
+                        aria-label={`Marcar ${title} como pago`}
+                      >
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full border border-hairline-strong bg-transparent transition group-hover:border-mint">
+                          <Check className="h-3.5 w-3.5 text-mint opacity-0 transition group-hover:opacity-100" />
                         </span>
-                        {item.kind === 'bill' && (
-                          <span className="truncate text-ink-muted">• Fixa</span>
-                        )}
-                      </p>
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] font-semibold text-ink">{title}</p>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-secondary">
+                          <span
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                              isOverdue ? 'bg-coral' : 'bg-amber-bill'
+                            }`}
+                          />
+                          <span className={isOverdue ? 'font-semibold text-coral' : ''}>
+                            {isOverdue ? `Venceu dia ${dayStr}` : `Dia ${dayStr}`}
+                          </span>
+                          {isCardEstimate ? (
+                            <span className="truncate font-medium text-amber-bill">
+                              • Estimativa
+                            </span>
+                          ) : item.kind === 'bill' ? (
+                            <span className="truncate text-ink-muted">• Fixa</span>
+                          ) : null}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="font-mono-num whitespace-nowrap text-sm font-semibold text-ink">
+                        {formatBRL(amount, hideValues)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => openItemAdjust(item)}
+                        aria-label={`Ajustar valor de ${title} em ${formatMonthLabel(summary.monthKey)}`}
+                        aria-expanded={isAdjusting}
+                        className={`-mr-2 flex h-11 w-11 items-center justify-center rounded-full transition ${
+                          isAdjusting
+                            ? 'bg-surface-elevated text-mint'
+                            : 'text-ink-muted hover:bg-surface-elevated hover:text-ink'
+                        }`}
+                      >
+                        {isAdjusting ? <X className="h-4 w-4" /> : <Pencil className="h-3.5 w-3.5" />}
+                      </button>
                     </div>
                   </div>
-                  <span className="font-mono-num shrink-0 whitespace-nowrap text-sm font-semibold text-ink">
-                    {formatBRL(amount, hideValues)}
-                  </span>
+
+                  {isAdjusting && (
+                    <div className="mt-2.5 space-y-2.5 rounded-xl border border-hairline bg-obsidian p-3">
+                      <div>
+                        <label
+                          htmlFor={`adjust-amt-${item.id}`}
+                          className="block text-[11px] font-medium text-ink-secondary"
+                        >
+                          Valor fechado em{' '}
+                          <strong className="text-ink">{formatMonthLabel(summary.monthKey)}</strong>{' '}
+                          (R$)
+                        </label>
+                        {item.kind === 'bill' && (
+                          <p className="mt-0.5 text-[11px] text-ink-muted">
+                            Altera só este mês — os próximos mantêm {formatBRL(item.bill.amount, hideValues)}.
+                          </p>
+                        )}
+                      </div>
+
+                      {adjustError && (
+                        <p role="alert" className="text-xs font-semibold text-coral">
+                          {adjustError}
+                        </p>
+                      )}
+
+                      <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-surface px-3 focus-within:border-mint">
+                        <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
+                        <input
+                          id={`adjust-amt-${item.id}`}
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="0,00"
+                          value={adjustAmountStr}
+                          onChange={(e) => setAdjustAmountStr(formatCurrencyMask(e.target.value))}
+                          className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void submitItemAdjust(item, false)}
+                          className="h-11 rounded-full border border-hairline bg-surface-elevated text-xs font-semibold text-ink transition hover:bg-surface-hover disabled:opacity-60"
+                        >
+                          Salvar valor
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void submitItemAdjust(item, true)}
+                          className="h-11 rounded-full bg-mint text-xs font-bold text-obsidian transition hover:brightness-105 disabled:opacity-60"
+                        >
+                          Salvar e pagar
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

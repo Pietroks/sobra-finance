@@ -342,22 +342,56 @@ export function FinanceApp() {
     }
   }
 
-  // Marca uma conta fixa ativa diretamente como paga na Home em 1 toque (com Desfazer + anti-duplo-toque)
-  async function handlePayRecurringBill(bill: RecurringBill) {
-    if (busyPayIds.has(bill.id)) return;
+  // Ajusta o valor exato de um lançamento pendente (ex: fatura fechada) e opcionalmente marca como pago
+  async function handleAdjustPendingTx(
+    txId: string,
+    amount: number,
+    isPaid: boolean
+  ): Promise<boolean> {
+    if (busyPayIds.has(txId)) return false;
+    const target = state?.transactions.find((t) => t.id === txId);
+    if (!target) return false;
+    setBusyPayIds((prev) => new Set(prev).add(txId));
+    const prevAmount = target.amount;
+    const prevPaid = target.isPaid;
+    const ok = await handleUpdateTransaction(txId, { amount, isPaid });
+    setBusyPayIds((prev) => {
+      const next = new Set(prev);
+      next.delete(txId);
+      return next;
+    });
+    if (ok && isPaid && !prevPaid) {
+      scheduleUndoableDelete({
+        label: `"${target.title}" marcada como paga`,
+        undo: () => {
+          void handleUpdateTransaction(txId, { amount: prevAmount, isPaid: false });
+        },
+        commit: async () => {},
+      });
+    }
+    return ok;
+  }
+
+  // Materializa uma conta fixa neste mês com valor exato (ex: fatura do cartão fechada), sem alterar os próximos meses
+  async function handleAdjustRecurringBillMonth(
+    bill: RecurringBill,
+    amount: number,
+    isPaid: boolean
+  ): Promise<boolean> {
+    if (busyPayIds.has(bill.id)) return false;
     setBusyPayIds((prev) => new Set(prev).add(bill.id));
     const dayStr = String(Math.min(bill.dayOfMonth, 28)).padStart(2, '0');
     const tx: Transaction = {
       id: createId('tx'),
       title: bill.title,
-      amount: bill.amount,
+      amount,
       kind: bill.kind,
       category: bill.category,
       date: `${monthKey}-${dayStr}`,
       monthKey,
       frequency: 'recurring',
       isMandatory: bill.isMandatory,
-      isPaid: true,
+      isPaid,
       recurringRuleId: bill.id,
       source: 'manual',
     };
@@ -370,33 +404,37 @@ export function FinanceApp() {
       if (!res.ok) throw new Error('failed');
       const data = await res.json();
       const createdTx = data.transactions?.[0] as Transaction | undefined;
-      if (!createdTx) return;
+      if (!createdTx) return false;
       setState((prev) =>
         prev ? { ...prev, transactions: [createdTx, ...prev.transactions] } : prev
       );
-      scheduleUndoableDelete({
-        label: `"${bill.title}" marcada como paga`,
-        undo: () => {
-          setState((prev) =>
-            prev
-              ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== createdTx.id) }
-              : prev
-          );
-          fetch(`/api/transactions/${createdTx.id}`, { method: 'DELETE' })
-            .then((r) => {
-              if (!r.ok) throw new Error('failed');
-            })
-            .catch(() => {
-              setState((prev) =>
-                prev ? { ...prev, transactions: [createdTx, ...prev.transactions] } : prev
-              );
-              notifyError('Não foi possível desfazer o pagamento. Tente novamente.');
-            });
-        },
-        commit: async () => {},
-      });
+      if (isPaid) {
+        scheduleUndoableDelete({
+          label: `"${bill.title}" marcada como paga`,
+          undo: () => {
+            setState((prev) =>
+              prev
+                ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== createdTx.id) }
+                : prev
+            );
+            fetch(`/api/transactions/${createdTx.id}`, { method: 'DELETE' })
+              .then((r) => {
+                if (!r.ok) throw new Error('failed');
+              })
+              .catch(() => {
+                setState((prev) =>
+                  prev ? { ...prev, transactions: [createdTx, ...prev.transactions] } : prev
+                );
+                notifyError('Não foi possível desfazer o pagamento. Tente novamente.');
+              });
+          },
+          commit: async () => {},
+        });
+      }
+      return true;
     } catch {
-      notifyError('Não foi possível marcar a conta como paga.');
+      notifyError('Não foi possível ajustar o valor deste mês.');
+      return false;
     } finally {
       setBusyPayIds((prev) => {
         const next = new Set(prev);
@@ -404,6 +442,11 @@ export function FinanceApp() {
         return next;
       });
     }
+  }
+
+  // Marca uma conta fixa ativa diretamente como paga na Home em 1 toque (com Desfazer + anti-duplo-toque)
+  async function handlePayRecurringBill(bill: RecurringBill) {
+    await handleAdjustRecurringBillMonth(bill, bill.amount, true);
   }
 
   async function handleImportCsvTransactions(
@@ -739,6 +782,8 @@ export function FinanceApp() {
             onReconcileTodayBalance={handleReconcileTodayBalance}
             onTogglePaid={handleTogglePaid}
             onPayRecurringBill={handlePayRecurringBill}
+            onAdjustPendingTx={handleAdjustPendingTx}
+            onAdjustRecurringBillMonth={handleAdjustRecurringBillMonth}
             onOpenQuickAdd={(kind) => {
               setEditingTx(null);
               setQuickAddKind(kind);
