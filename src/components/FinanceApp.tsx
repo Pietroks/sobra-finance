@@ -293,9 +293,11 @@ export function FinanceApp() {
 
   async function handleUpdateTransaction(
     id: string,
-    patch: Partial<Transaction>
+    patch: Partial<Transaction>,
+    syncRecurring = false
   ): Promise<boolean> {
     const prevTxs = state?.transactions ?? [];
+    const target = prevTxs.find((t) => t.id === id);
     setState((prev) =>
       prev
         ? {
@@ -311,6 +313,22 @@ export function FinanceApp() {
         body: JSON.stringify(patch),
       });
       if (!res.ok) throw new Error('failed');
+
+      if (syncRecurring && target?.recurringRuleId) {
+        const billPatch: Partial<RecurringBill> = {};
+        if (typeof patch.title === 'string') billPatch.title = patch.title;
+        if (typeof patch.amount === 'number') billPatch.amount = patch.amount;
+        if (patch.category) billPatch.category = patch.category;
+        if (typeof patch.date === 'string' && patch.date.length >= 10) {
+          const parsedDay = Number(patch.date.slice(8, 10));
+          if (Number.isFinite(parsedDay) && parsedDay >= 1 && parsedDay <= 31) {
+            billPatch.dayOfMonth = parsedDay;
+          }
+        }
+        if (Object.keys(billPatch).length > 0) {
+          await handleUpdateBill(target.recurringRuleId, billPatch);
+        }
+      }
       return true;
     } catch {
       setState((prev) => (prev ? { ...prev, transactions: prevTxs } : prev));
@@ -527,14 +545,38 @@ export function FinanceApp() {
 
   async function handleUpdateBill(id: string, patch: Partial<RecurringBill>): Promise<boolean> {
     const prevBills = state?.recurringBills ?? [];
-    setState((prev) =>
-      prev
-        ? {
-            ...prev,
-            recurringBills: prev.recurringBills.map((b) => (b.id === id ? { ...b, ...patch } : b)),
-          }
-        : prev
-    );
+    const prevTxs = state?.transactions ?? [];
+    const existingBill = prevBills.find((b) => b.id === id);
+    const mergedBill = existingBill ? { ...existingBill, ...patch } : null;
+
+    setState((prev) => {
+      if (!prev) return prev;
+      const nextBills = prev.recurringBills.map((b) => (b.id === id ? { ...b, ...patch } : b));
+      const nextTxs = mergedBill
+        ? prev.transactions
+            .filter((t) => {
+              if (t.recurringRuleId !== id || t.isPaid) return true;
+              if (mergedBill.startMonth && t.monthKey < mergedBill.startMonth) return false;
+              if (mergedBill.endMonth && t.monthKey > mergedBill.endMonth) return false;
+              return true;
+            })
+            .map((t) => {
+              if (t.recurringRuleId !== id || t.isPaid) return t;
+              const nextDate =
+                typeof patch.dayOfMonth === 'number'
+                  ? `${t.monthKey}-${String(Math.min(patch.dayOfMonth, 28)).padStart(2, '0')}`
+                  : t.date;
+              return {
+                ...t,
+                title: mergedBill.title,
+                amount: mergedBill.amount,
+                category: mergedBill.category,
+                date: nextDate,
+              };
+            })
+        : prev.transactions;
+      return { ...prev, recurringBills: nextBills, transactions: nextTxs };
+    });
     try {
       const res = await fetch(`/api/bills/${id}`, {
         method: 'PATCH',
@@ -544,7 +586,9 @@ export function FinanceApp() {
       if (!res.ok) throw new Error('failed');
       return true;
     } catch {
-      setState((prev) => (prev ? { ...prev, recurringBills: prevBills } : prev));
+      setState((prev) =>
+        prev ? { ...prev, recurringBills: prevBills, transactions: prevTxs } : prev
+      );
       notifyError('Não foi possível atualizar a conta fixa.');
       return false;
     }

@@ -29,7 +29,11 @@ interface QuickAddModalProps {
   monthKey: string;
   onClose: () => void;
   onSaveTransactions: (txs: Transaction[], newRecurring?: RecurringBill) => Promise<boolean>;
-  onUpdateTransaction?: (id: string, patch: Partial<Transaction>) => Promise<boolean>;
+  onUpdateTransaction?: (
+    id: string,
+    patch: Partial<Transaction>,
+    syncRecurring?: boolean
+  ) => Promise<boolean>;
 }
 
 const TOP_EXPENSE_CATEGORIES: ExpenseCategory[] = [
@@ -71,6 +75,7 @@ export function QuickAddModal({
     'total'
   );
   const [recurringEndMonth, setRecurringEndMonth] = useState('');
+  const [syncRecurringBill, setSyncRecurringBill] = useState(false);
   const [isMandatory, setIsMandatory] = useState(false);
   const [isPaid, setIsPaid] = useState(true);
   const [date, setDate] = useState(() => {
@@ -99,6 +104,9 @@ export function QuickAddModal({
       setIsMandatory(editingTransaction.isMandatory);
       setIsPaid(editingTransaction.isPaid);
       setDate(editingTransaction.date);
+      setSyncRecurringBill(
+        Boolean(editingTransaction.recurringRuleId && editingTransaction.category !== 'cartao')
+      );
       setShowAllCategories(MORE_EXPENSE_CATEGORIES.includes(editingTransaction.category));
       setShowAdvanced(true);
       return;
@@ -113,6 +121,7 @@ export function QuickAddModal({
     setInstallmentsStr('2');
     setInstallmentValueMode('total');
     setRecurringEndMonth('');
+    setSyncRecurringBill(false);
     setIsPaid(true);
     setShowAllCategories(false);
     setShowAdvanced(false);
@@ -188,15 +197,19 @@ export function QuickAddModal({
     const dayOfMonth = Number(date.slice(8, 10)) || 10;
 
     if (editingTransaction && onUpdateTransaction) {
-      const ok = await onUpdateTransaction(editingTransaction.id, {
-        title: title.trim(),
-        amount: numeric,
-        date,
-        monthKey: txMonthKey,
-        category,
-        isMandatory: kind === 'expense' ? isMandatory : false,
-        isPaid,
-      });
+      const ok = await onUpdateTransaction(
+        editingTransaction.id,
+        {
+          title: title.trim(),
+          amount: numeric,
+          date,
+          monthKey: txMonthKey,
+          category,
+          isMandatory: kind === 'expense' ? isMandatory : false,
+          isPaid,
+        },
+        Boolean(editingTransaction.recurringRuleId && syncRecurringBill)
+      );
       setSaving(false);
       if (ok) {
         onClose();
@@ -702,6 +715,31 @@ export function QuickAddModal({
                 {isPaid ? (kind === 'income' ? 'Já recebido' : 'Já pago') : 'Pendente'}
               </button>
             </div>
+          )}
+
+          {isEditing && editingTransaction?.recurringRuleId && (
+            <button
+              type="button"
+              aria-pressed={syncRecurringBill}
+              onClick={() => setSyncRecurringBill((v) => !v)}
+              className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                syncRecurringBill
+                  ? 'border-mint/40 bg-mint/10 text-mint'
+                  : 'border-hairline bg-obsidian text-ink-secondary'
+              }`}
+            >
+              <Repeat className="h-4 w-4 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold">
+                  Atualizar também a conta fixa (próximos meses)
+                </p>
+                <p className="mt-0.5 text-[11px] opacity-80">
+                  {syncRecurringBill
+                    ? 'Aplica o novo valor na aba Contas fixas e nos próximos meses pendentes.'
+                    : 'Altera apenas este mês — mantém a conta fixa original nos próximos meses.'}
+                </p>
+              </div>
+            </button>
           )}
 
           <button
