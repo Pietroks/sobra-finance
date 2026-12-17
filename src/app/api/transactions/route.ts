@@ -14,6 +14,11 @@ export async function POST(request: Request) {
 
   let createdRecurring = null;
   if (incomingRecurring) {
+    const rawStartMonth =
+      typeof incomingRecurring.startMonth === 'string' &&
+      /^\d{4}-\d{2}$/.test(incomingRecurring.startMonth.trim())
+        ? incomingRecurring.startMonth.trim()
+        : null;
     createdRecurring = await prisma.recurringBill.create({
       data: {
         userId: session.userId,
@@ -22,6 +27,7 @@ export async function POST(request: Request) {
         kind: String(incomingRecurring.kind || 'expense'),
         category: String(incomingRecurring.category || 'contas'),
         dayOfMonth: Number(incomingRecurring.dayOfMonth || 10),
+        startMonth: rawStartMonth,
         isMandatory: Boolean(incomingRecurring.isMandatory ?? true),
         active: true,
       },

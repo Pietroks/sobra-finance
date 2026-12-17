@@ -12,6 +12,7 @@ import {
   formatShortDate,
   numberToCurrencyMask,
   parseBRLInput,
+  shiftMonth,
 } from '../lib/format';
 
 interface BillsViewProps {
@@ -20,10 +21,12 @@ interface BillsViewProps {
   monthKey: string;
   existingRuleIdsInMonth: Set<string>;
   hideValues: boolean;
+  busyPayIds: Set<string>;
   onAddBill: (bill: RecurringBill) => Promise<boolean>;
   onUpdateBill: (id: string, patch: Partial<RecurringBill>) => Promise<boolean>;
   onToggleBillActive: (id: string) => void;
   onDeleteBill: (id: string) => void;
+  onTogglePaid: (txId: string) => void;
   onJumpToMonth: (targetMonthKey: string) => void;
 }
 
@@ -40,12 +43,15 @@ const MORE_BILL_CATEGORIES: ExpenseCategory[] = [
 export function BillsView({
   bills,
   allTransactions,
+  monthKey,
   existingRuleIdsInMonth,
   hideValues,
+  busyPayIds,
   onAddBill,
   onUpdateBill,
   onToggleBillActive,
   onDeleteBill,
+  onTogglePaid,
   onJumpToMonth,
 }: BillsViewProps) {
   const [showForm, setShowForm] = useState(false);
@@ -53,6 +59,7 @@ export function BillsView({
   const [title, setTitle] = useState('');
   const [amountStr, setAmountStr] = useState('');
   const [dayStr, setDayStr] = useState('10');
+  const [startMonth, setStartMonth] = useState(monthKey);
   const [category, setCategory] = useState<ExpenseCategory>('contas');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -61,8 +68,11 @@ export function BillsView({
   const [editTitle, setEditTitle] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [editDayStr, setEditDayStr] = useState('10');
+  const [editStartMonth, setEditStartMonth] = useState(monthKey);
   const [editCategory, setEditCategory] = useState<ExpenseCategory>('contas');
   const [editError, setEditError] = useState<string | null>(null);
+
+  const monthOptions = Array.from({ length: 13 }, (_, idx) => shiftMonth(monthKey, idx));
 
   const activeBills = bills.filter((b) => b.active);
   const totalMonthlyMandatory = activeBills
@@ -101,6 +111,7 @@ export function BillsView({
       kind: 'expense',
       category,
       dayOfMonth: parsedDay,
+      startMonth: startMonth || monthKey,
       isMandatory: true,
       active: true,
     });
@@ -109,6 +120,7 @@ export function BillsView({
     if (ok) {
       setTitle('');
       setAmountStr('');
+      setStartMonth(monthKey);
       setShowForm(false);
     } else {
       setFormError('Erro ao salvar conta fixa. Tente novamente.');
@@ -121,6 +133,7 @@ export function BillsView({
     setEditTitle(bill.title);
     setEditAmount(numberToCurrencyMask(bill.amount));
     setEditDayStr(String(bill.dayOfMonth));
+    setEditStartMonth(bill.startMonth || monthKey);
     setEditCategory(bill.category);
   }
 
@@ -138,6 +151,7 @@ export function BillsView({
       title: editTitle.trim(),
       amount,
       dayOfMonth: parsedDay,
+      startMonth: editStartMonth || null,
       category: editCategory,
     });
     setSaving(false);
@@ -228,6 +242,24 @@ export function BillsView({
                 className="font-mono-num w-full bg-transparent text-sm text-ink focus:outline-none"
               />
             </div>
+          </div>
+
+          <div className="flex h-11 items-center justify-between gap-2 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+            <label htmlFor="bill-start-month" className="shrink-0 text-xs text-ink-secondary">
+              Começa em:
+            </label>
+            <select
+              id="bill-start-month"
+              value={startMonth}
+              onChange={(e) => setStartMonth(e.target.value)}
+              className="h-full min-w-0 flex-1 bg-transparent text-right text-xs font-semibold text-ink focus:outline-none"
+            >
+              {monthOptions.map((mk) => (
+                <option key={mk} value={mk} className="bg-obsidian text-ink">
+                  {formatMonthLabel(mk)}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -347,28 +379,53 @@ export function BillsView({
                       />
                     </div>
                   </div>
-                  <div>
-                    <label
-                      htmlFor={`edit-bill-cat-${bill.id}`}
-                      className="mb-1 block text-[11px] font-medium text-ink-secondary"
-                    >
-                      Categoria
-                    </label>
-                    <select
-                      id={`edit-bill-cat-${bill.id}`}
-                      value={editCategory}
-                      onChange={(e) => setEditCategory(e.target.value as ExpenseCategory)}
-                      className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
-                    >
-                      {(bill.kind === 'income'
-                        ? (['salario', 'renda_extra'] as ExpenseCategory[])
-                        : [...TOP_BILL_CATEGORIES, ...MORE_BILL_CATEGORIES]
-                      ).map((c) => (
-                        <option key={c} value={c}>
-                          {CATEGORY_META[c].label}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label
+                        htmlFor={`edit-bill-start-${bill.id}`}
+                        className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                      >
+                        Começa em
+                      </label>
+                      <select
+                        id={`edit-bill-start-${bill.id}`}
+                        value={editStartMonth}
+                        onChange={(e) => setEditStartMonth(e.target.value)}
+                        className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
+                      >
+                        {Array.from(new Set([editStartMonth, ...monthOptions]))
+                          .filter(Boolean)
+                          .sort()
+                          .map((mk) => (
+                            <option key={mk} value={mk}>
+                              {formatMonthLabel(mk)}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`edit-bill-cat-${bill.id}`}
+                        className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                      >
+                        Categoria
+                      </label>
+                      <select
+                        id={`edit-bill-cat-${bill.id}`}
+                        value={editCategory}
+                        onChange={(e) => setEditCategory(e.target.value as ExpenseCategory)}
+                        className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
+                      >
+                        {(bill.kind === 'income'
+                          ? (['salario', 'renda_extra'] as ExpenseCategory[])
+                          : [...TOP_BILL_CATEGORIES, ...MORE_BILL_CATEGORIES]
+                        ).map((c) => (
+                          <option key={c} value={c}>
+                            {CATEGORY_META[c].label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                   <div className="flex justify-end gap-2">
                     <button
@@ -420,7 +477,12 @@ export function BillsView({
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-xs text-ink-secondary">
                     {isIncomeBill ? 'Entrada fixa' : cat.label} • Dia{' '}
-                    {String(bill.dayOfMonth).padStart(2, '0')} {inMonth ? '• No mês' : ''}
+                    {String(bill.dayOfMonth).padStart(2, '0')}
+                    {bill.startMonth && bill.startMonth > monthKey
+                      ? ` • A partir de ${formatMonthLabel(bill.startMonth)}`
+                      : inMonth
+                        ? ' • No mês'
+                        : ''}
                   </p>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
@@ -468,24 +530,44 @@ export function BillsView({
             </h3>
           </div>
           <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
-            {activeInstallments.map((tx) => (
-              <button
-                key={tx.id}
-                type="button"
-                onClick={() => onJumpToMonth(tx.monthKey)}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-surface-elevated"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-ink">{tx.title}</p>
-                  <p className="mt-0.5 text-xs text-ink-secondary">
-                    {formatMonthLabel(tx.monthKey)} • Venc. {formatShortDate(tx.date)}
-                  </p>
+            {activeInstallments.map((tx) => {
+              const isBusy = busyPayIds.has(tx.id);
+              return (
+                <div
+                  key={tx.id}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 transition ${
+                    isBusy ? 'opacity-50' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => onTogglePaid(tx.id)}
+                    aria-label={`Marcar ${tx.title} como paga`}
+                    className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated disabled:opacity-50"
+                  >
+                    <span className="flex h-6 w-6 items-center justify-center rounded-full border border-hairline-strong bg-transparent transition group-hover:border-mint">
+                      <Check className="h-3.5 w-3.5 text-mint opacity-0 transition group-hover:opacity-100" />
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onJumpToMonth(tx.monthKey)}
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2 py-1 text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{tx.title}</p>
+                      <p className="mt-0.5 text-xs text-ink-secondary">
+                        {formatMonthLabel(tx.monthKey)} • Venc. {formatShortDate(tx.date)}
+                      </p>
+                    </div>
+                    <span className="font-mono-num shrink-0 whitespace-nowrap text-sm font-bold text-amber-bill">
+                      {formatBRL(tx.amount, hideValues)}
+                    </span>
+                  </button>
                 </div>
-                <span className="font-mono-num shrink-0 whitespace-nowrap text-sm font-bold text-amber-bill">
-                  {formatBRL(tx.amount, hideValues)}
-                </span>
-              </button>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

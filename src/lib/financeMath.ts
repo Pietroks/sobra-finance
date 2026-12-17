@@ -1,4 +1,10 @@
-import { FinanceState, Transaction } from '../types/finance';
+import { FinanceState, RecurringBill, Transaction } from '../types/finance';
+
+export function isBillActiveForMonth(bill: RecurringBill, monthKey: string): boolean {
+  if (!bill.active) return false;
+  if (bill.startMonth && monthKey < bill.startMonth) return false;
+  return true;
+}
 
 export interface MonthlySummary {
   monthKey: string;
@@ -56,7 +62,7 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
   );
 
   for (const bill of state.recurringBills) {
-    if (!bill.active || existingRuleIds.has(bill.id)) continue;
+    if (!isBillActiveForMonth(bill, monthKey) || existingRuleIds.has(bill.id)) continue;
     if (bill.kind === 'income') {
       incomePending += bill.amount;
     } else if (bill.isMandatory) {

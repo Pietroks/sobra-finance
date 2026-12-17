@@ -237,6 +237,7 @@ export function QuickAddModal({
           kind,
           category,
           dayOfMonth,
+          startMonth: txMonthKey,
           isMandatory: kind === 'expense',
           active: true,
         };
@@ -534,7 +535,11 @@ export function QuickAddModal({
           {!isEditing && frequency === 'recurring' && (
             <div className="flex items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-[11px] text-ink-secondary">
               <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-bill" />
-              Entra automaticamente todo mês na sua lista de contas fixas.
+              <span>
+                Entra todo mês a partir de{' '}
+                <strong className="text-ink">{formatMonthLabel(date.slice(0, 7))}</strong> na sua
+                lista de contas fixas.
+              </span>
             </div>
           )}
 

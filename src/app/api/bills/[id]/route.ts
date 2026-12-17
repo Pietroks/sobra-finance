@@ -32,6 +32,11 @@ export async function PATCH(
       ...(typeof body.dayOfMonth === 'number' && Number.isFinite(body.dayOfMonth)
         ? { dayOfMonth: Math.min(31, Math.max(1, Math.round(body.dayOfMonth))) }
         : {}),
+      ...(body.startMonth === null
+        ? { startMonth: null }
+        : typeof body.startMonth === 'string' && /^\d{4}-\d{2}$/.test(body.startMonth.trim())
+          ? { startMonth: body.startMonth.trim() }
+          : {}),
       ...(typeof body.category === 'string' ? { category: body.category } : {}),
     },
   });

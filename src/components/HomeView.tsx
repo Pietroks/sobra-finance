@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Check, Pencil, Plus } from 'lucide-react';
 import { FinanceState, RecurringBill, Transaction } from '../types/finance';
-import { MonthlySummary } from '../lib/financeMath';
+import { isBillActiveForMonth, MonthlySummary } from '../lib/financeMath';
 import {
   formatBRL,
   formatCurrencyMask,
@@ -64,7 +64,11 @@ export function HomeView({
   );
 
   const unmaterializedMandatoryBills = state.recurringBills.filter(
-    (b) => b.active && b.kind === 'expense' && b.isMandatory && !existingRuleIdsInMonth.has(b.id)
+    (b) =>
+      isBillActiveForMonth(b, summary.monthKey) &&
+      b.kind === 'expense' &&
+      b.isMandatory &&
+      !existingRuleIdsInMonth.has(b.id)
   );
 
   const upcomingItems: UnifiedMandatoryItem[] = [

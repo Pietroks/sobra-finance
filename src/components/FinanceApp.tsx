@@ -806,10 +806,12 @@ export function FinanceApp() {
                 monthKey={monthKey}
                 existingRuleIdsInMonth={existingRuleIdsInMonth}
                 hideValues={hideValues}
+                busyPayIds={busyPayIds}
                 onAddBill={handleAddBill}
                 onUpdateBill={handleUpdateBill}
                 onToggleBillActive={handleToggleBillActive}
                 onDeleteBill={handleDeleteBill}
+                onTogglePaid={handleTogglePaid}
                 onJumpToMonth={(targetMonth) => {
                   setMonthKey(targetMonth);
                   setMovementsSubTab('transactions');
