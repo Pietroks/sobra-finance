@@ -262,6 +262,7 @@ export function TransactionsView({
                         : tx.isPaid
                           ? 'Pago'
                           : 'Pendente'}
+                      {tx.kind === 'expense' && tx.isMandatory ? ' • Obrigatória' : ''}
                     </p>
                   </button>
                 </div>

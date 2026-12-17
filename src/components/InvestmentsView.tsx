@@ -630,16 +630,19 @@ export function InvestmentsView({
                   <label htmlFor="inv-amount" className="mb-1 block text-[11px] font-medium text-ink-secondary">
                     Valor atual (R$)
                   </label>
-                  <input
-                    id="inv-amount"
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="0,00"
-                    value={amountStr}
-                    onChange={(e) => setAmountStr(formatCurrencyMask(e.target.value))}
-                    required
-                    className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-                  />
+                  <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                    <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
+                    <input
+                      id="inv-amount"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0,00"
+                      value={amountStr}
+                      onChange={(e) => setAmountStr(formatCurrencyMask(e.target.value))}
+                      required
+                      className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -832,21 +835,26 @@ export function InvestmentsView({
                           </button>
                         </div>
                         <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            aria-label={
-                              editInvMode === 'deposit'
-                                ? 'Valor do novo aporte (R$)'
-                                : 'Novo saldo atualizado (R$)'
-                            }
-                            placeholder={
-                              editInvMode === 'deposit' ? '0,00' : '0,00'
-                            }
-                            value={editCurrentValStr}
-                            onChange={(e) => setEditCurrentValStr(formatCurrencyMask(e.target.value))}
-                            className="font-mono-num h-11 min-w-0 flex-1 rounded-xl border border-mint/50 bg-obsidian px-3 text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
-                          />
+                          <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-mint/50 bg-obsidian px-3">
+                            <span className="font-mono-num text-xs font-bold text-ink-muted">
+                              R$
+                            </span>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              aria-label={
+                                editInvMode === 'deposit'
+                                  ? 'Valor do novo aporte (R$)'
+                                  : 'Novo saldo atualizado (R$)'
+                              }
+                              placeholder="0,00"
+                              value={editCurrentValStr}
+                              onChange={(e) =>
+                                setEditCurrentValStr(formatCurrencyMask(e.target.value))
+                              }
+                              className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
+                            />
+                          </div>
                           <button
                             type="button"
                             onClick={() => setEditingInvId(null)}

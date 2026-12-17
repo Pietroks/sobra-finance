@@ -627,8 +627,40 @@ export function FinanceApp() {
     );
   }
 
-  if (!user || !state || !summary) {
+  if (!user) {
     return <AuthScreen onAuthenticated={loadFinanceData} />;
+  }
+
+  if (!state || !summary) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-obsidian px-5 text-center">
+        <div className="w-full max-w-sm space-y-4 rounded-3xl border border-hairline bg-surface p-6">
+          <p className="text-base font-bold text-ink">Não foi possível carregar seus dados</p>
+          <p className="text-xs leading-relaxed text-ink-secondary">
+            {errorToast || 'Verifique sua conexão com a internet e tente novamente.'}
+          </p>
+          <div className="flex flex-col gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setCheckingAuth(true);
+                void loadFinanceData();
+              }}
+              className="h-12 w-full rounded-full bg-mint text-sm font-bold text-obsidian"
+            >
+              Tentar novamente
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="h-11 w-full rounded-full border border-hairline bg-surface-elevated text-xs font-semibold text-ink-secondary"
+            >
+              Sair da conta
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

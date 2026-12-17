@@ -52,7 +52,7 @@ export function BillsView({
   const [showAllCats, setShowAllCats] = useState(false);
   const [title, setTitle] = useState('');
   const [amountStr, setAmountStr] = useState('');
-  const [dayOfMonth, setDayOfMonth] = useState(10);
+  const [dayStr, setDayStr] = useState('10');
   const [category, setCategory] = useState<ExpenseCategory>('contas');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -60,7 +60,7 @@ export function BillsView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editAmount, setEditAmount] = useState('');
-  const [editDay, setEditDay] = useState(10);
+  const [editDayStr, setEditDayStr] = useState('10');
   const [editCategory, setEditCategory] = useState<ExpenseCategory>('contas');
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -93,13 +93,14 @@ export function BillsView({
     }
 
     setSaving(true);
+    const parsedDay = Math.min(31, Math.max(1, Number(dayStr) || 10));
     const ok = await onAddBill({
       id: createId('rec'),
       title: title.trim(),
       amount,
       kind: 'expense',
       category,
-      dayOfMonth: Math.min(31, Math.max(1, dayOfMonth)),
+      dayOfMonth: parsedDay,
       isMandatory: true,
       active: true,
     });
@@ -119,7 +120,7 @@ export function BillsView({
     setEditingId(bill.id);
     setEditTitle(bill.title);
     setEditAmount(numberToCurrencyMask(bill.amount));
-    setEditDay(bill.dayOfMonth);
+    setEditDayStr(String(bill.dayOfMonth));
     setEditCategory(bill.category);
   }
 
@@ -132,10 +133,11 @@ export function BillsView({
     }
     setSaving(true);
     setEditError(null);
+    const parsedDay = Math.min(31, Math.max(1, Number(editDayStr) || 10));
     const ok = await onUpdateBill(id, {
       title: editTitle.trim(),
       amount,
-      dayOfMonth: Math.min(31, Math.max(1, editDay)),
+      dayOfMonth: parsedDay,
       category: editCategory,
     });
     setSaving(false);
@@ -158,7 +160,7 @@ export function BillsView({
               {formatBRL(totalMonthlyMandatory, hideValues)}
             </p>
             <p className="mt-1 text-[11px] text-ink-secondary">
-              Contas ativas aparecem automaticamente na Home para marcar como pagas.
+              Contas ativas aparecem automaticamente no Início para marcar como pagas.
             </p>
           </div>
           <button
@@ -218,11 +220,11 @@ export function BillsView({
               </label>
               <input
                 id="bill-day"
-                type="number"
-                min={1}
-                max={31}
-                value={dayOfMonth}
-                onChange={(e) => setDayOfMonth(Number(e.target.value) || 10)}
+                type="text"
+                inputMode="numeric"
+                value={dayStr}
+                onChange={(e) => setDayStr(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                onBlur={() => setDayStr(String(Math.min(31, Math.max(1, Number(dayStr) || 10))))}
                 className="font-mono-num w-full bg-transparent text-sm text-ink focus:outline-none"
               />
             </div>
@@ -310,15 +312,18 @@ export function BillsView({
                       >
                         Valor mensal (R$)
                       </label>
-                      <input
-                        id={`edit-bill-amount-${bill.id}`}
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="0,00"
-                        value={editAmount}
-                        onChange={(e) => setEditAmount(formatCurrencyMask(e.target.value))}
-                        className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
-                      />
+                      <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
+                        <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
+                        <input
+                          id={`edit-bill-amount-${bill.id}`}
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="0,00"
+                          value={editAmount}
+                          onChange={(e) => setEditAmount(formatCurrencyMask(e.target.value))}
+                          className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink focus:outline-none"
+                        />
+                      </div>
                     </div>
                     <div>
                       <label
@@ -329,11 +334,15 @@ export function BillsView({
                       </label>
                       <input
                         id={`edit-bill-day-${bill.id}`}
-                        type="number"
-                        min={1}
-                        max={31}
-                        value={editDay}
-                        onChange={(e) => setEditDay(Number(e.target.value) || 10)}
+                        type="text"
+                        inputMode="numeric"
+                        value={editDayStr}
+                        onChange={(e) => setEditDayStr(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                        onBlur={() =>
+                          setEditDayStr(
+                            String(Math.min(31, Math.max(1, Number(editDayStr) || 10)))
+                          )
+                        }
                         className="font-mono-num h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-sm text-ink focus:border-mint focus:outline-none"
                       />
                     </div>
@@ -351,7 +360,10 @@ export function BillsView({
                       onChange={(e) => setEditCategory(e.target.value as ExpenseCategory)}
                       className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
                     >
-                      {(Object.keys(CATEGORY_META) as ExpenseCategory[]).map((c) => (
+                      {(bill.kind === 'income'
+                        ? (['salario', 'renda_extra'] as ExpenseCategory[])
+                        : [...TOP_BILL_CATEGORIES, ...MORE_BILL_CATEGORIES]
+                      ).map((c) => (
                         <option key={c} value={c}>
                           {CATEGORY_META[c].label}
                         </option>

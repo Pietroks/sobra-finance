@@ -65,7 +65,7 @@ export function QuickAddModal({
     defaultKind === 'income' ? 'salario' : 'alimentacao'
   );
   const [frequency, setFrequency] = useState<ExpenseFrequency>('daily');
-  const [installments, setInstallments] = useState(2);
+  const [installmentsStr, setInstallmentsStr] = useState('2');
   const [isMandatory, setIsMandatory] = useState(false);
   const [isPaid, setIsPaid] = useState(true);
   const [date, setDate] = useState(() => {
@@ -105,7 +105,7 @@ export function QuickAddModal({
     setCategory(defaultKind === 'income' ? 'salario' : 'alimentacao');
     setIsMandatory(false);
     setFrequency('daily');
-    setInstallments(2);
+    setInstallmentsStr('2');
     setIsPaid(true);
     setShowAllCategories(false);
     setShowAdvanced(false);
@@ -199,6 +199,7 @@ export function QuickAddModal({
       return;
     }
 
+    const installments = Math.min(36, Math.max(2, Number(installmentsStr) || 2));
     let ok = false;
     if (kind === 'expense' && frequency === 'installment' && installments > 1) {
       const totalCents = Math.round(numeric * 100);
@@ -500,23 +501,27 @@ export function QuickAddModal({
                 </label>
                 <input
                   id="qa-installments"
-                  type="number"
-                  min={2}
-                  max={36}
-                  value={installments}
-                  onChange={(e) => setInstallments(Math.max(2, Number(e.target.value) || 2))}
-                  className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-surface text-center text-sm font-bold text-ink"
+                  type="text"
+                  inputMode="numeric"
+                  value={installmentsStr}
+                  onChange={(e) => setInstallmentsStr(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                  onBlur={() => {
+                    const n = Math.min(36, Math.max(2, Number(installmentsStr) || 2));
+                    setInstallmentsStr(String(n));
+                  }}
+                  className="font-mono-num h-11 w-16 rounded-lg border border-hairline bg-surface text-center text-sm font-bold text-ink focus:border-mint focus:outline-none"
                 />
               </div>
               {(() => {
+                const count = Math.min(36, Math.max(2, Number(installmentsStr) || 2));
                 const parsedTotal = parseBRLInput(amountStr);
                 const startM = date.slice(0, 7);
-                const endM = shiftMonth(startM, Math.max(installments - 1, 0));
+                const endM = shiftMonth(startM, Math.max(count - 1, 0));
                 const perVal =
-                  Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal / installments : 0;
+                  Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal / count : 0;
                 return (
                   <p className="text-[11px] leading-relaxed text-mint">
-                    Serão criadas <strong>{installments} parcelas</strong>
+                    Serão criadas <strong>{count} parcelas</strong>
                     {perVal > 0 ? ` de ${formatBRL(perVal)}` : ''}:{' '}
                     <strong>{formatMonthLabel(startM)}</strong> →{' '}
                     <strong>{formatMonthLabel(endM)}</strong>
