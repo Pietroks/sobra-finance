@@ -380,11 +380,16 @@ export function buildPersonalizedPlan(
   const baseMandatory = monthlyMandatoryExpenses > 0 ? monthlyMandatoryExpenses : 2000;
   const emergencyTarget = baseMandatory * 6; // 6 meses de contas obrigatórias
 
-  const currentLiquidReserve = investments
+  // Cofrinhos (metas com destino específico, ex: comprar TV) não entram como Reserva de Emergência
+  const reserveInvestments = investments.filter(
+    (i) => !((i.targetAmount ?? 0) > 0 || (i.monthlyGoal ?? 0) > 0)
+  );
+
+  const currentLiquidReserve = reserveInvestments
     .filter((i) => i.liquidity === 'imediata_d0' || i.liquidity === 'd1')
     .reduce((sum, i) => sum + i.currentValue, 0);
 
-  const shortTermTotal = investments
+  const shortTermTotal = reserveInvestments
     .filter((i) => i.liquidity === 'curto_6m' || i.liquidity === 'medio_12m')
     .reduce((sum, i) => sum + i.currentValue, 0);
 
