@@ -17,6 +17,7 @@ import {
   computeFutureProjection,
   computeMonthlySummary,
   getMonthTransactions,
+  isBillActiveForMonth,
 } from '../lib/financeMath';
 import { fetchMarketRates } from '../lib/bcbRates';
 import { MonthSelector } from './MonthSelector';
@@ -202,6 +203,13 @@ export function FinanceApp() {
         .filter((id): id is string => Boolean(id))
     );
   }, [monthTransactions]);
+
+  const unmaterializedBillsInMonth = useMemo(() => {
+    if (!state) return [];
+    return state.recurringBills.filter(
+      (b) => isBillActiveForMonth(b, monthKey) && !existingRuleIdsInMonth.has(b.id)
+    );
+  }, [state, monthKey, existingRuleIdsInMonth]);
 
   // Concilia "Quanto tem na conta hoje" calculando initialBalance automaticamente
   async function handleReconcileTodayBalance(targetTodayBalance: number) {
@@ -967,9 +975,13 @@ export function FinanceApp() {
             {movementsSubTab === 'transactions' ? (
               <TransactionsView
                 transactions={monthTransactions}
+                unmaterializedBills={unmaterializedBillsInMonth}
+                monthKey={monthKey}
                 initialFilter={txFilter}
                 hideValues={hideValues}
                 onTogglePaid={handleTogglePaid}
+                onPayRecurringBill={handlePayRecurringBill}
+                onManageBills={() => setMovementsSubTab('bills')}
                 onEdit={(tx) => {
                   setEditingTx(tx);
                   setQuickAddKind(tx.kind);

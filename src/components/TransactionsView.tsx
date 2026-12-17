@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, Search, Trash2, Upload } from 'lucide-react';
-import { Transaction } from '../types/finance';
+import { RecurringBill, Transaction } from '../types/finance';
 import { CATEGORY_META, formatBRL, formatShortDate } from '../lib/format';
 import { parseC6Csv } from '../lib/csvC6';
 
@@ -10,19 +10,31 @@ export type TransactionFilterMode = 'all' | 'mandatory' | 'variable' | 'income';
 
 interface TransactionsViewProps {
   transactions: Transaction[];
+  unmaterializedBills: RecurringBill[];
+  monthKey: string;
   initialFilter?: TransactionFilterMode;
   hideValues: boolean;
   onTogglePaid: (txId: string) => void;
+  onPayRecurringBill: (bill: RecurringBill) => void;
+  onManageBills: () => void;
   onEdit: (tx: Transaction) => void;
   onDelete: (txId: string) => void;
   onImportTransactions: (txs: Transaction[]) => Promise<{ added: number; skipped: number } | null>;
 }
 
+type UnifiedMovementItem =
+  | { itemType: 'tx'; id: string; date: string; tx: Transaction }
+  | { itemType: 'bill'; id: string; date: string; bill: RecurringBill };
+
 export function TransactionsView({
   transactions,
+  unmaterializedBills,
+  monthKey,
   initialFilter = 'all',
   hideValues,
   onTogglePaid,
+  onPayRecurringBill,
+  onManageBills,
   onEdit,
   onDelete,
   onImportTransactions,
@@ -42,16 +54,38 @@ export function TransactionsView({
 
   const normalizedQuery = query.trim().toLowerCase();
 
-  const filtered = transactions.filter((t) => {
-    if (filter === 'mandatory' && !(t.kind === 'expense' && t.isMandatory)) return false;
-    if (filter === 'variable' && !(t.kind === 'expense' && !t.isMandatory)) return false;
-    if (filter === 'income' && t.kind !== 'income') return false;
-    if (onlyPending && t.isPaid) return false;
+  const allItems: UnifiedMovementItem[] = [
+    ...transactions.map((tx) => ({
+      itemType: 'tx' as const,
+      id: tx.id,
+      date: tx.date,
+      tx,
+    })),
+    ...unmaterializedBills.map((bill) => {
+      const dayStr = String(Math.min(bill.dayOfMonth, 28)).padStart(2, '0');
+      return {
+        itemType: 'bill' as const,
+        id: `bill_${bill.id}`,
+        date: `${monthKey}-${dayStr}`,
+        bill,
+      };
+    }),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+
+  const filtered = allItems.filter((item) => {
+    const kind = item.itemType === 'tx' ? item.tx.kind : item.bill.kind;
+    const isMandatory = item.itemType === 'tx' ? item.tx.isMandatory : item.bill.isMandatory;
+    const isPaid = item.itemType === 'tx' ? item.tx.isPaid : false;
+    const title = item.itemType === 'tx' ? item.tx.title : item.bill.title;
+    const category = item.itemType === 'tx' ? item.tx.category : item.bill.category;
+
+    if (filter === 'mandatory' && !(kind === 'expense' && isMandatory)) return false;
+    if (filter === 'variable' && !(kind === 'expense' && !isMandatory)) return false;
+    if (filter === 'income' && kind !== 'income') return false;
+    if (onlyPending && isPaid) return false;
     if (normalizedQuery) {
-      const catLabel = CATEGORY_META[t.category]?.label.toLowerCase() ?? '';
-      return (
-        t.title.toLowerCase().includes(normalizedQuery) || catLabel.includes(normalizedQuery)
-      );
+      const catLabel = CATEGORY_META[category]?.label.toLowerCase() ?? '';
+      return title.toLowerCase().includes(normalizedQuery) || catLabel.includes(normalizedQuery);
     }
     return true;
   });
@@ -185,7 +219,7 @@ export function TransactionsView({
 
       {filtered.length === 0 ? (
         <div className="rounded-2xl border border-hairline bg-surface p-8 text-center">
-          {transactions.length > 0 && (filter !== 'all' || onlyPending || normalizedQuery) ? (
+          {allItems.length > 0 && (filter !== 'all' || onlyPending || normalizedQuery) ? (
             <>
               <p className="text-sm font-semibold text-ink">
                 Nenhum lançamento com esses filtros
@@ -213,7 +247,63 @@ export function TransactionsView({
         </div>
       ) : (
         <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
-          {filtered.map((tx) => {
+          {filtered.map((item) => {
+            if (item.itemType === 'bill') {
+              const bill = item.bill;
+              const cat = CATEGORY_META[bill.category];
+              return (
+                <div key={item.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onPayRecurringBill(bill)}
+                      className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated"
+                      aria-label={
+                        bill.kind === 'income'
+                          ? `Marcar ${bill.title} como recebido`
+                          : `Marcar ${bill.title} como pago`
+                      }
+                    >
+                      <span className="flex h-6 w-6 items-center justify-center rounded-full border border-hairline-strong transition hover:border-mint" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onManageBills}
+                      className="min-w-0 flex-1 text-left"
+                      title="Gerenciar conta fixa"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-ink">{bill.title}</p>
+                        {bill.kind === 'expense' && bill.isMandatory && (
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-bill"
+                            title="Obrigatória"
+                          />
+                        )}
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                      </div>
+                      <p className="mt-0.5 truncate text-[11px] text-ink-secondary">
+                        {cat.label} • Dia {String(bill.dayOfMonth).padStart(2, '0')} •{' '}
+                        {bill.kind === 'income' ? 'Fixa a receber' : 'Fixa pendente'}
+                        {bill.kind === 'expense' && bill.isMandatory ? ' • Obrigatória' : ''}
+                      </p>
+                    </button>
+                  </div>
+
+                  <span
+                    className={`font-mono-num shrink-0 whitespace-nowrap pr-2 text-sm font-semibold ${
+                      bill.kind === 'income' ? 'text-mint' : 'text-ink'
+                    }`}
+                  >
+                    {bill.kind === 'income' ? '+' : '-'}
+                    {formatBRL(bill.amount, hideValues)}
+                  </span>
+                </div>
+              );
+            }
+
+            const tx = item.tx;
             const cat = CATEGORY_META[tx.category];
             return (
               <div key={tx.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
