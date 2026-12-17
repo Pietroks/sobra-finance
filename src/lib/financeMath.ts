@@ -3,7 +3,15 @@ import { FinanceState, RecurringBill, Transaction } from '../types/finance';
 export function isBillActiveForMonth(bill: RecurringBill, monthKey: string): boolean {
   if (!bill.active) return false;
   if (bill.startMonth && monthKey < bill.startMonth) return false;
+  if (bill.endMonth && monthKey > bill.endMonth) return false;
   return true;
+}
+
+export function countMonthsInclusive(startMonth: string, endMonth: string): number {
+  const [sy, sm] = startMonth.split('-').map(Number);
+  const [ey, em] = endMonth.split('-').map(Number);
+  if (!sy || !sm || !ey || !em) return 0;
+  return Math.max(0, (ey - sy) * 12 + (em - sm) + 1);
 }
 
 export interface MonthlySummary {

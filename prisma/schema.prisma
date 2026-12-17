@@ -54,6 +54,7 @@ model RecurringBill {
   category    String
   dayOfMonth  Int      @default(10)
   startMonth  String? // YYYY-MM (optional; null = active for all months)
+  endMonth    String? // YYYY-MM (optional; null = continuous / no end date)
   isMandatory Boolean  @default(true)
   active      Boolean  @default(true)
   notes       String?

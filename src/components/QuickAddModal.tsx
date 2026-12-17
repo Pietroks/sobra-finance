@@ -9,6 +9,7 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
+import { countMonthsInclusive } from '../lib/financeMath';
 import {
   CATEGORY_META,
   createId,
@@ -66,6 +67,10 @@ export function QuickAddModal({
   );
   const [frequency, setFrequency] = useState<ExpenseFrequency>('daily');
   const [installmentsStr, setInstallmentsStr] = useState('2');
+  const [installmentValueMode, setInstallmentValueMode] = useState<'total' | 'per_installment'>(
+    'total'
+  );
+  const [recurringEndMonth, setRecurringEndMonth] = useState('');
   const [isMandatory, setIsMandatory] = useState(false);
   const [isPaid, setIsPaid] = useState(true);
   const [date, setDate] = useState(() => {
@@ -106,6 +111,8 @@ export function QuickAddModal({
     setIsMandatory(false);
     setFrequency('daily');
     setInstallmentsStr('2');
+    setInstallmentValueMode('total');
+    setRecurringEndMonth('');
     setIsPaid(true);
     setShowAllCategories(false);
     setShowAdvanced(false);
@@ -209,11 +216,16 @@ export function QuickAddModal({
       for (let i = 0; i < installments; i++) {
         const targetMonth = shiftMonth(txMonthKey, i);
         const dayStr = String(Math.min(dayOfMonth, 28)).padStart(2, '0');
-        const cents = i === installments - 1 ? baseCents + remainderCents : baseCents;
+        const amountForInstallment =
+          installmentValueMode === 'per_installment'
+            ? Number(numeric.toFixed(2))
+            : Number(
+                ((i === installments - 1 ? baseCents + remainderCents : baseCents) / 100).toFixed(2)
+              );
         created.push({
           id: createId('tx'),
           title: `${title.trim()} (${i + 1}/${installments})`,
-          amount: Number((cents / 100).toFixed(2)),
+          amount: amountForInstallment,
           kind: 'expense',
           category,
           date: `${targetMonth}-${dayStr}`,
@@ -230,6 +242,8 @@ export function QuickAddModal({
     } else {
       let recurringRule: RecurringBill | undefined;
       if (frequency === 'recurring') {
+        const effectiveEnd =
+          recurringEndMonth && recurringEndMonth >= txMonthKey ? recurringEndMonth : null;
         recurringRule = {
           id: createId('rec'),
           title: title.trim(),
@@ -238,6 +252,7 @@ export function QuickAddModal({
           category,
           dayOfMonth,
           startMonth: txMonthKey,
+          endMonth: effectiveEnd,
           isMandatory: kind === 'expense',
           active: true,
         };
@@ -340,7 +355,13 @@ export function QuickAddModal({
               htmlFor="qa-amount"
               className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-secondary"
             >
-              {frequency === 'installment' ? 'Valor total da compra (R$)' : 'Valor (R$)'}
+              {frequency === 'installment'
+                ? installmentValueMode === 'per_installment'
+                  ? 'Valor de cada parcela (R$)'
+                  : 'Valor total da compra (R$)'
+                : frequency === 'recurring'
+                  ? 'Valor mensal (R$)'
+                  : 'Valor (R$)'}
             </label>
             <div className="flex items-center gap-2 rounded-2xl border border-hairline bg-obsidian px-4 transition focus-within:border-mint">
               <span className="font-mono-num text-base font-bold text-ink-muted">R$</span>
@@ -391,6 +412,9 @@ export function QuickAddModal({
                 onChange={(e) => {
                   const nextDate = e.target.value;
                   setDate(nextDate);
+                  if (recurringEndMonth && recurringEndMonth < nextDate.slice(0, 7)) {
+                    setRecurringEndMonth('');
+                  }
                   if (!isEditing && nextDate > getTodayISO()) {
                     setIsPaid(false);
                   }
@@ -492,7 +516,33 @@ export function QuickAddModal({
           )}
 
           {kind === 'expense' && !isEditing && frequency === 'installment' && (
-            <div className="space-y-2 rounded-xl border border-hairline bg-obsidian p-3">
+            <div className="space-y-2.5 rounded-xl border border-hairline bg-obsidian p-3">
+              <div className="grid grid-cols-2 gap-1.5 rounded-full border border-hairline bg-surface p-1">
+                <button
+                  type="button"
+                  aria-pressed={installmentValueMode === 'total'}
+                  onClick={() => setInstallmentValueMode('total')}
+                  className={`h-11 whitespace-nowrap rounded-full px-2 text-xs font-semibold transition ${
+                    installmentValueMode === 'total'
+                      ? 'bg-ink text-obsidian'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  Valor total
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={installmentValueMode === 'per_installment'}
+                  onClick={() => setInstallmentValueMode('per_installment')}
+                  className={`h-11 whitespace-nowrap rounded-full px-2 text-xs font-semibold transition ${
+                    installmentValueMode === 'per_installment'
+                      ? 'bg-ink text-obsidian'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  Valor da parcela
+                </button>
+              </div>
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="qa-installments"
@@ -515,16 +565,28 @@ export function QuickAddModal({
               </div>
               {(() => {
                 const count = Math.min(36, Math.max(2, Number(installmentsStr) || 2));
-                const parsedTotal = parseBRLInput(amountStr);
+                const parsedVal = parseBRLInput(amountStr);
                 const startM = date.slice(0, 7);
                 const endM = shiftMonth(startM, Math.max(count - 1, 0));
-                const perVal =
-                  Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal / count : 0;
+                const hasVal = Number.isFinite(parsedVal) && parsedVal > 0;
+                const perVal = hasVal
+                  ? installmentValueMode === 'per_installment'
+                    ? parsedVal
+                    : parsedVal / count
+                  : 0;
+                const totalVal = hasVal
+                  ? installmentValueMode === 'per_installment'
+                    ? parsedVal * count
+                    : parsedVal
+                  : 0;
                 return (
                   <p className="text-[11px] leading-relaxed text-mint">
                     Serão criadas <strong>{count} parcelas</strong>
-                    {perVal > 0 ? ` de ${formatBRL(perVal)}` : ''}:{' '}
-                    <strong>{formatMonthLabel(startM)}</strong> →{' '}
+                    {perVal > 0 ? ` de ${formatBRL(perVal)}` : ''}
+                    {installmentValueMode === 'per_installment' && totalVal > 0
+                      ? ` (Total ${formatBRL(totalVal)})`
+                      : ''}
+                    : <strong>{formatMonthLabel(startM)}</strong> →{' '}
                     <strong>{formatMonthLabel(endM)}</strong>
                   </p>
                 );
@@ -532,16 +594,62 @@ export function QuickAddModal({
             </div>
           )}
 
-          {!isEditing && frequency === 'recurring' && (
-            <div className="flex items-center gap-2 rounded-xl border border-hairline bg-obsidian px-3 py-2 text-[11px] text-ink-secondary">
-              <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-bill" />
-              <span>
-                Entra todo mês a partir de{' '}
-                <strong className="text-ink">{formatMonthLabel(date.slice(0, 7))}</strong> na sua
-                lista de contas fixas.
-              </span>
-            </div>
-          )}
+          {!isEditing && frequency === 'recurring' && (() => {
+            const startM = date.slice(0, 7);
+            const endOpts = Array.from({ length: 24 }, (_, idx) => shiftMonth(startM, idx));
+            const monthsCount =
+              recurringEndMonth && recurringEndMonth >= startM
+                ? countMonthsInclusive(startM, recurringEndMonth)
+                : 0;
+            const parsedVal = parseBRLInput(amountStr);
+            const totalPeriod =
+              monthsCount > 0 && Number.isFinite(parsedVal) && parsedVal > 0
+                ? parsedVal * monthsCount
+                : 0;
+            return (
+              <div className="space-y-2.5 rounded-xl border border-hairline bg-obsidian p-3">
+                <div className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                  <Repeat className="h-3.5 w-3.5 shrink-0 text-amber-bill" />
+                  <span>
+                    Entra todo mês a partir de{' '}
+                    <strong className="text-ink">{formatMonthLabel(startM)}</strong> nas contas
+                    fixas.
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="qa-recurring-end"
+                    className="shrink-0 text-xs font-medium text-ink-secondary"
+                  >
+                    Termina em
+                  </label>
+                  <select
+                    id="qa-recurring-end"
+                    value={recurringEndMonth}
+                    onChange={(e) => setRecurringEndMonth(e.target.value)}
+                    className="h-11 min-w-0 flex-1 rounded-lg border border-hairline bg-surface px-3 text-right text-xs font-semibold text-ink focus:border-mint focus:outline-none"
+                  >
+                    <option value="">Sem término</option>
+                    {endOpts.map((mk) => (
+                      <option key={mk} value={mk}>
+                        {formatMonthLabel(mk)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {monthsCount > 0 && (
+                  <p className="text-[11px] leading-relaxed text-mint">
+                    <strong>{formatMonthLabel(startM)}</strong> →{' '}
+                    <strong>{formatMonthLabel(recurringEndMonth)}</strong> •{' '}
+                    <strong>
+                      {monthsCount} {monthsCount === 1 ? 'mês' : 'meses'}
+                    </strong>
+                    {totalPeriod > 0 ? ` • Total ${formatBRL(totalPeriod)}` : ''}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Divulgação progressiva: Status e Obrigatória */}
           <button

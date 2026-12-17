@@ -37,6 +37,11 @@ export async function PATCH(
         : typeof body.startMonth === 'string' && /^\d{4}-\d{2}$/.test(body.startMonth.trim())
           ? { startMonth: body.startMonth.trim() }
           : {}),
+      ...(body.endMonth === null
+        ? { endMonth: null }
+        : typeof body.endMonth === 'string' && /^\d{4}-\d{2}$/.test(body.endMonth.trim())
+          ? { endMonth: body.endMonth.trim() }
+          : {}),
       ...(typeof body.category === 'string' ? { category: body.category } : {}),
     },
   });

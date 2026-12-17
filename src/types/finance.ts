@@ -42,6 +42,7 @@ export interface RecurringBill {
   category: ExpenseCategory;
   dayOfMonth: number; // 1..31
   startMonth?: string | null; // YYYY-MM
+  endMonth?: string | null; // YYYY-MM
   isMandatory: boolean;
   active: boolean;
   notes?: string;

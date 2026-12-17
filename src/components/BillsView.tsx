@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Pencil, Plus, Trash2, Check, X, CalendarRange } from 'lucide-react';
 import { ExpenseCategory, RecurringBill, Transaction } from '../types/finance';
+import { countMonthsInclusive, isBillActiveForMonth } from '../lib/financeMath';
 import {
   CATEGORY_META,
   createId,
@@ -60,6 +61,7 @@ export function BillsView({
   const [amountStr, setAmountStr] = useState('');
   const [dayStr, setDayStr] = useState('10');
   const [startMonth, setStartMonth] = useState(monthKey);
+  const [endMonth, setEndMonth] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('contas');
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -69,14 +71,20 @@ export function BillsView({
   const [editAmount, setEditAmount] = useState('');
   const [editDayStr, setEditDayStr] = useState('10');
   const [editStartMonth, setEditStartMonth] = useState(monthKey);
+  const [editEndMonth, setEditEndMonth] = useState('');
   const [editCategory, setEditCategory] = useState<ExpenseCategory>('contas');
   const [editError, setEditError] = useState<string | null>(null);
 
   const monthOptions = Array.from({ length: 13 }, (_, idx) => shiftMonth(monthKey, idx));
+  const endMonthOptions = Array.from({ length: 24 }, (_, idx) =>
+    shiftMonth(startMonth || monthKey, idx)
+  );
+  const editEndMonthOptions = Array.from({ length: 24 }, (_, idx) =>
+    shiftMonth(editStartMonth || monthKey, idx)
+  );
 
-  const activeBills = bills.filter((b) => b.active);
-  const totalMonthlyMandatory = activeBills
-    .filter((b) => b.kind === 'expense' && b.isMandatory)
+  const totalMonthlyMandatory = bills
+    .filter((b) => isBillActiveForMonth(b, monthKey) && b.kind === 'expense' && b.isMandatory)
     .reduce((sum, b) => sum + b.amount, 0);
 
   // Todas as parcelas pendentes (mês atual e meses futuros) visíveis aqui!
@@ -104,6 +112,8 @@ export function BillsView({
 
     setSaving(true);
     const parsedDay = Math.min(31, Math.max(1, Number(dayStr) || 10));
+    const effectiveStart = startMonth || monthKey;
+    const effectiveEnd = endMonth && endMonth >= effectiveStart ? endMonth : null;
     const ok = await onAddBill({
       id: createId('rec'),
       title: title.trim(),
@@ -111,7 +121,8 @@ export function BillsView({
       kind: 'expense',
       category,
       dayOfMonth: parsedDay,
-      startMonth: startMonth || monthKey,
+      startMonth: effectiveStart,
+      endMonth: effectiveEnd,
       isMandatory: true,
       active: true,
     });
@@ -121,6 +132,7 @@ export function BillsView({
       setTitle('');
       setAmountStr('');
       setStartMonth(monthKey);
+      setEndMonth('');
       setShowForm(false);
     } else {
       setFormError('Erro ao salvar conta fixa. Tente novamente.');
@@ -134,6 +146,7 @@ export function BillsView({
     setEditAmount(numberToCurrencyMask(bill.amount));
     setEditDayStr(String(bill.dayOfMonth));
     setEditStartMonth(bill.startMonth || monthKey);
+    setEditEndMonth(bill.endMonth || '');
     setEditCategory(bill.category);
   }
 
@@ -147,11 +160,17 @@ export function BillsView({
     setSaving(true);
     setEditError(null);
     const parsedDay = Math.min(31, Math.max(1, Number(editDayStr) || 10));
+    const effectiveEditStart = editStartMonth || null;
+    const effectiveEditEnd =
+      editEndMonth && (!effectiveEditStart || editEndMonth >= effectiveEditStart)
+        ? editEndMonth
+        : null;
     const ok = await onUpdateBill(id, {
       title: editTitle.trim(),
       amount,
       dayOfMonth: parsedDay,
-      startMonth: editStartMonth || null,
+      startMonth: effectiveEditStart,
+      endMonth: effectiveEditEnd,
       category: editCategory,
     });
     setSaving(false);
@@ -244,23 +263,71 @@ export function BillsView({
             </div>
           </div>
 
-          <div className="flex h-11 items-center justify-between gap-2 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
-            <label htmlFor="bill-start-month" className="shrink-0 text-xs text-ink-secondary">
-              Começa em:
-            </label>
-            <select
-              id="bill-start-month"
-              value={startMonth}
-              onChange={(e) => setStartMonth(e.target.value)}
-              className="h-full min-w-0 flex-1 bg-transparent text-right text-xs font-semibold text-ink focus:outline-none"
-            >
-              {monthOptions.map((mk) => (
-                <option key={mk} value={mk} className="bg-obsidian text-ink">
-                  {formatMonthLabel(mk)}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label
+                htmlFor="bill-start-month"
+                className="mb-1 block text-[11px] font-medium text-ink-secondary"
+              >
+                Começa em
+              </label>
+              <select
+                id="bill-start-month"
+                value={startMonth}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setStartMonth(next);
+                  if (endMonth && endMonth < next) setEndMonth('');
+                }}
+                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs font-semibold text-ink focus:border-mint focus:outline-none"
+              >
+                {monthOptions.map((mk) => (
+                  <option key={mk} value={mk} className="bg-obsidian text-ink">
+                    {formatMonthLabel(mk)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="bill-end-month"
+                className="mb-1 block text-[11px] font-medium text-ink-secondary"
+              >
+                Termina em
+              </label>
+              <select
+                id="bill-end-month"
+                value={endMonth}
+                onChange={(e) => setEndMonth(e.target.value)}
+                className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs font-semibold text-ink focus:border-mint focus:outline-none"
+              >
+                <option value="" className="bg-obsidian text-ink">
+                  Sem término
                 </option>
-              ))}
-            </select>
+                {endMonthOptions.map((mk) => (
+                  <option key={mk} value={mk} className="bg-obsidian text-ink">
+                    {formatMonthLabel(mk)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
+
+          {endMonth && endMonth >= (startMonth || monthKey) && (() => {
+            const monthsCount = countMonthsInclusive(startMonth || monthKey, endMonth);
+            const parsedVal = parseBRLInput(amountStr);
+            const totalPeriod =
+              Number.isFinite(parsedVal) && parsedVal > 0 ? parsedVal * monthsCount : 0;
+            return (
+              <p className="rounded-xl border border-mint/25 bg-mint/5 px-3 py-2 text-[11px] text-mint">
+                {formatMonthLabel(startMonth || monthKey)} → {formatMonthLabel(endMonth)} •{' '}
+                <strong>
+                  {monthsCount} {monthsCount === 1 ? 'mês' : 'meses'}
+                </strong>
+                {totalPeriod > 0 ? ` • Total ${formatBRL(totalPeriod)}` : ''}
+              </p>
+            );
+          })()}
 
           <div className="flex flex-wrap gap-2">
             {visibleCats.map((c) => (
@@ -390,7 +457,11 @@ export function BillsView({
                       <select
                         id={`edit-bill-start-${bill.id}`}
                         value={editStartMonth}
-                        onChange={(e) => setEditStartMonth(e.target.value)}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setEditStartMonth(next);
+                          if (editEndMonth && editEndMonth < next) setEditEndMonth('');
+                        }}
                         className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
                       >
                         {Array.from(new Set([editStartMonth, ...monthOptions]))
@@ -405,27 +476,51 @@ export function BillsView({
                     </div>
                     <div>
                       <label
-                        htmlFor={`edit-bill-cat-${bill.id}`}
+                        htmlFor={`edit-bill-end-${bill.id}`}
                         className="mb-1 block text-[11px] font-medium text-ink-secondary"
                       >
-                        Categoria
+                        Termina em
                       </label>
                       <select
-                        id={`edit-bill-cat-${bill.id}`}
-                        value={editCategory}
-                        onChange={(e) => setEditCategory(e.target.value as ExpenseCategory)}
+                        id={`edit-bill-end-${bill.id}`}
+                        value={editEndMonth}
+                        onChange={(e) => setEditEndMonth(e.target.value)}
                         className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
                       >
-                        {(bill.kind === 'income'
-                          ? (['salario', 'renda_extra'] as ExpenseCategory[])
-                          : [...TOP_BILL_CATEGORIES, ...MORE_BILL_CATEGORIES]
-                        ).map((c) => (
-                          <option key={c} value={c}>
-                            {CATEGORY_META[c].label}
-                          </option>
-                        ))}
+                        <option value="">Sem término</option>
+                        {Array.from(new Set([editEndMonth, ...editEndMonthOptions]))
+                          .filter((mk) => Boolean(mk) && (!editStartMonth || mk >= editStartMonth))
+                          .sort()
+                          .map((mk) => (
+                            <option key={mk} value={mk}>
+                              {formatMonthLabel(mk)}
+                            </option>
+                          ))}
                       </select>
                     </div>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`edit-bill-cat-${bill.id}`}
+                      className="mb-1 block text-[11px] font-medium text-ink-secondary"
+                    >
+                      Categoria
+                    </label>
+                    <select
+                      id={`edit-bill-cat-${bill.id}`}
+                      value={editCategory}
+                      onChange={(e) => setEditCategory(e.target.value as ExpenseCategory)}
+                      className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
+                    >
+                      {(bill.kind === 'income'
+                        ? (['salario', 'renda_extra'] as ExpenseCategory[])
+                        : [...TOP_BILL_CATEGORIES, ...MORE_BILL_CATEGORIES]
+                      ).map((c) => (
+                        <option key={c} value={c}>
+                          {CATEGORY_META[c].label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="flex justify-end gap-2">
                     <button
@@ -451,8 +546,18 @@ export function BillsView({
             }
 
             const isIncomeBill = bill.kind === 'income';
+            const isEnded = Boolean(bill.endMonth && monthKey > bill.endMonth);
+            const periodMonths =
+              bill.startMonth && bill.endMonth && bill.endMonth >= bill.startMonth
+                ? countMonthsInclusive(bill.startMonth, bill.endMonth)
+                : 0;
             return (
-              <div key={bill.id} className={`space-y-2.5 p-4 transition ${bill.active ? '' : 'opacity-45'}`}>
+              <div
+                key={bill.id}
+                className={`space-y-2.5 p-4 transition ${
+                  !bill.active || isEnded ? 'opacity-50' : ''
+                }`}
+              >
                 {/* Linha 1: Título + Valor (nunca espreme) */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
@@ -472,6 +577,25 @@ export function BillsView({
                     {formatBRL(bill.amount, hideValues)}
                   </span>
                 </div>
+
+                {/* Período com término e total calculado automaticamente */}
+                {bill.endMonth && (
+                  <p className="text-[11px] text-ink-secondary">
+                    {isEnded ? (
+                      <span>Encerrada em {formatMonthLabel(bill.endMonth)}</span>
+                    ) : periodMonths > 0 && bill.startMonth ? (
+                      <span>
+                        {formatMonthLabel(bill.startMonth)} → {formatMonthLabel(bill.endMonth)} •{' '}
+                        {periodMonths} {periodMonths === 1 ? 'mês' : 'meses'} • Total{' '}
+                        <strong className="font-mono-num text-ink">
+                          {formatBRL(bill.amount * periodMonths, hideValues)}
+                        </strong>
+                      </span>
+                    ) : (
+                      <span>Até {formatMonthLabel(bill.endMonth)}</span>
+                    )}
+                  </p>
+                )}
 
                 {/* Linha 2: Metadados + Ações limpas */}
                 <div className="flex items-center justify-between gap-2">
