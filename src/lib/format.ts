@@ -108,6 +108,7 @@ export const CATEGORY_META: Record<ExpenseCategory, { label: string }> = {
   outros: { label: 'Outros' },
   salario: { label: 'Salário / Entrada Fixa' },
   renda_extra: { label: 'Renda Extra / Pix' },
+  investimento: { label: 'Investimento (aporte/resgate)' },
 };
 
 export const LIQUIDITY_LABELS: Record<LiquidityTier, { label: string; short: string }> = {

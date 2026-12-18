@@ -26,6 +26,7 @@ export interface MonthlySummary {
   variablePaid: number;
   variablePending: number;
   variableTotal: number;
+  transfersNet: number; // resgates − aportes já feitos no mês (movimenta a conta, não é gasto/renda)
   totalExpensesMonth: number;
   currentCashBalance: number; // Saldo atual estimado em conta
   availableAfterMandatory: number; // Livre após pagar tudo que é obrigatório
@@ -49,8 +50,13 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
   let mandatoryPending = 0;
   let variablePaid = 0;
   let variablePending = 0;
+  let transfersNet = 0;
 
   for (const tx of monthTxs) {
+    if (tx.category === 'investimento') {
+      if (tx.isPaid) transfersNet += tx.kind === 'income' ? tx.amount : -tx.amount;
+      continue;
+    }
     if (tx.kind === 'income') {
       if (tx.isPaid) incomeReceived += tx.amount;
       else incomePending += tx.amount;
@@ -86,7 +92,8 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
   const totalExpensesMonth = mandatoryTotal + variableTotal;
 
   // Saldo atual em conta = saldo base informado + entradas recebidas - gastos já pagos no mês
-  const currentCashBalance = state.initialBalance + incomeReceived - mandatoryPaid - variablePaid;
+  const currentCashBalance =
+    state.initialBalance + incomeReceived - mandatoryPaid - variablePaid + transfersNet;
 
   // Quanto sobra disponível depois de pagar tudo que é obrigatório (e considerando entradas previstas)
   const availableAfterMandatory = currentCashBalance + incomePending - mandatoryPending;
@@ -113,6 +120,7 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
     variablePaid,
     variablePending,
     variableTotal,
+    transfersNet,
     totalExpensesMonth,
     currentCashBalance,
     availableAfterMandatory,

@@ -45,7 +45,7 @@ interface InvestmentsViewProps {
   hideValues: boolean;
   onAddInvestment: (item: InvestmentItem) => Promise<boolean>;
   onUpdateInvestment: (id: string, patch: Partial<InvestmentItem>) => Promise<boolean>;
-  onAdjustAccountBalance: (delta: number) => Promise<boolean>;
+  onAdjustAccountBalance: (delta: number, invName: string) => Promise<boolean>;
   onRedeemInvestment: (id: string, amount: number, toAccount: boolean) => Promise<boolean>;
   onDeleteInvestment: (id: string) => void;
   onRefreshRates: () => Promise<void>;
@@ -377,7 +377,7 @@ export function InvestmentsView({
     const ok = await onUpdateInvestment(inv.id, patch);
     let accountOk = true;
     if (ok && isMovement && editLinkAccount) {
-      accountOk = await onAdjustAccountBalance(editInvMode === 'deposit' ? -val : val);
+      accountOk = await onAdjustAccountBalance(editInvMode === 'deposit' ? -val : val, inv.name);
     }
     setSavingInv(false);
     if (ok && accountOk) {
@@ -1520,8 +1520,8 @@ export function InvestmentsView({
                                 className="h-4 w-4 accent-mint"
                               />
                               {editInvMode === 'deposit'
-                                ? 'Saiu do saldo em conta (desconta da conta)'
-                                : 'Voltou para o saldo em conta (soma na conta)'}
+                                ? 'Saiu do saldo em conta (registra nos Movimentos)'
+                                : 'Voltou para o saldo em conta (registra nos Movimentos)'}
                             </label>
                           )}
                           </div>

@@ -233,7 +233,7 @@ export function FinanceApp() {
   async function handleReconcileTodayBalance(targetTodayBalance: number) {
     if (!summary || !state) return;
     const deltaAlreadyApplied =
-      summary.incomeReceived - summary.mandatoryPaid - summary.variablePaid;
+      summary.incomeReceived - summary.mandatoryPaid - summary.variablePaid + summary.transfersNet;
     const nextInitialBalance = Number((targetTodayBalance - deltaAlreadyApplied).toFixed(2));
     const previous = state.initialBalance;
 
@@ -251,25 +251,53 @@ export function FinanceApp() {
     }
   }
 
-  // Ajusta o saldo em conta por um valor (ex.: aporte saiu da conta, resgate voltou para a conta)
-  async function handleAdjustAccountBalance(delta: number): Promise<boolean> {
-    if (!state || !Number.isFinite(delta) || delta === 0) return true;
-    const previous = state.initialBalance;
-    const nextInitialBalance = Number((previous + delta).toFixed(2));
-    setState((prev) => (prev ? { ...prev, initialBalance: nextInitialBalance } : prev));
+  // Registra nos Movimentos o dinheiro que saiu da conta para um investimento (aporte, delta < 0)
+  // ou que voltou dele para a conta (resgate, delta > 0). Não conta como gasto nem como renda.
+  async function recordInvestmentMovement(delta: number, invName: string): Promise<string | null> {
+    if (!Number.isFinite(delta) || delta === 0) return null;
+    const today = getTodayISO();
+    const amount = Number(Math.abs(delta).toFixed(2));
+    const tx: Transaction = {
+      id: createId('tx'),
+      title: delta < 0 ? `Aporte: ${invName}` : `Resgate: ${invName}`,
+      amount,
+      kind: delta < 0 ? 'expense' : 'income',
+      category: 'investimento',
+      date: today,
+      monthKey: today.slice(0, 7),
+      frequency: 'daily',
+      isMandatory: false,
+      isPaid: true,
+      notes: delta < 0 ? 'Saiu da conta para o investimento' : 'Voltou do investimento para a conta',
+      source: 'manual',
+    };
     try {
-      const res = await fetch('/api/account', {
-        method: 'PATCH',
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ initialBalance: nextInitialBalance }),
+        body: JSON.stringify({ transactions: [tx] }),
       });
       if (!res.ok) throw new Error('failed');
-      return true;
+      const data = await res.json();
+      const created = data.transactions?.[0] as Transaction | undefined;
+      if (!created) throw new Error('missing');
+      setState((prev) => (prev ? { ...prev, transactions: [created, ...prev.transactions] } : prev));
+      return created.id;
     } catch {
-      setState((prev) => (prev ? { ...prev, initialBalance: previous } : prev));
-      notifyError('Investimento salvo, mas não foi possível ajustar o saldo em conta. Use "Conciliar saldo".');
-      return false;
+      notifyError('Investimento salvo, mas não foi possível registrar o movimento na conta.');
+      return null;
     }
+  }
+
+  async function handleAdjustAccountBalance(delta: number, invName: string): Promise<boolean> {
+    return (await recordInvestmentMovement(delta, invName)) !== null;
+  }
+
+  async function removeTransactionSilently(id: string) {
+    setState((prev) =>
+      prev ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== id) } : prev
+    );
+    await fetch(`/api/transactions/${id}`, { method: 'DELETE' }).catch(() => {});
   }
 
   async function handleUpdateAccountName(accountName: string): Promise<boolean> {
@@ -806,9 +834,10 @@ export function FinanceApp() {
     const target = state?.investments.find((i) => i.id === id);
     if (!target) return false;
 
+    let movementTxId: string | null = null;
     if (toAccount) {
-      const ok = await handleAdjustAccountBalance(amount);
-      if (!ok) return false;
+      movementTxId = await recordInvestmentMovement(amount, target.name);
+      if (!movementTxId) return false;
     }
 
     setState((prev) =>
@@ -823,7 +852,7 @@ export function FinanceApp() {
         setState((prev) =>
           prev ? { ...prev, investments: [target, ...prev.investments] } : prev
         );
-        if (toAccount) void handleAdjustAccountBalance(-amount);
+        if (movementTxId) void removeTransactionSilently(movementTxId);
       },
       commit: async () => {
         try {

@@ -14,7 +14,8 @@ export type ExpenseCategory =
   | 'educacao'
   | 'outros'
   | 'salario'
-  | 'renda_extra';
+  | 'renda_extra'
+  | 'investimento'; // transferência conta ↔ investimento (não é gasto nem renda)
 
 export interface Transaction {
   id: string;
