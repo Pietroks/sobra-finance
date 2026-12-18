@@ -12,7 +12,7 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
-import { createId, formatBRL, formatMonthLabel, getMonthKey, getTodayISO } from '../lib/format';
+import { createId, formatBRL, formatMonthLabel, getMonthKey, getTodayISO, shiftMonth } from '../lib/format';
 import {
   computeFutureProjection,
   computeMonthlySummary,
@@ -196,6 +196,23 @@ export function FinanceApp() {
     () => (state ? computeMonthlySummary(state, getMonthKey()) : null),
     [state]
   );
+
+  // Base do plano de investimentos: média dos próximos 6 meses (o mês atual pode estar quase todo pago)
+  const planBaseline = useMemo(() => {
+    if (!state) return { mandatory: 0, surplus: 0 };
+    const current = getMonthKey();
+    let mandatorySum = 0;
+    const surpluses: number[] = [];
+    for (let i = 1; i <= 6; i += 1) {
+      const s = computeMonthlySummary(state, shiftMonth(current, i));
+      mandatorySum += s.mandatoryTotal;
+      const income = s.incomeReceived + s.incomePending;
+      if (income > 0) surpluses.push(income - s.mandatoryTotal);
+    }
+    const surplus =
+      surpluses.length > 0 ? surpluses.reduce((a, b) => a + b, 0) / surpluses.length : 0;
+    return { mandatory: Number((mandatorySum / 6).toFixed(2)), surplus: Number(surplus.toFixed(2)) };
+  }, [state]);
 
   const existingRuleIdsInMonth = useMemo(() => {
     return new Set(
@@ -1081,7 +1098,8 @@ export function FinanceApp() {
           <InvestmentsView
             investments={state.investments}
             rates={rates}
-            monthlyMandatoryExpenses={currentMonthSummary.mandatoryTotal}
+            monthlyMandatoryExpenses={planBaseline.mandatory || currentMonthSummary.mandatoryTotal}
+            typicalMonthlySurplus={planBaseline.surplus}
             freeSurplusThisMonth={currentMonthSummary.availableAfterMandatory}
             initialSubTab={investSubTab}
             hideValues={hideValues}

@@ -40,6 +40,7 @@ interface InvestmentsViewProps {
   rates: MarketRates;
   monthlyMandatoryExpenses: number;
   freeSurplusThisMonth: number;
+  typicalMonthlySurplus: number;
   initialSubTab?: InvestmentSubTab;
   hideValues: boolean;
   onAddInvestment: (item: InvestmentItem) => Promise<boolean>;
@@ -62,6 +63,7 @@ export function InvestmentsView({
   rates,
   monthlyMandatoryExpenses,
   freeSurplusThisMonth,
+  typicalMonthlySurplus,
   initialSubTab = 'suggestions',
   hideValues,
   onAddInvestment,
@@ -143,8 +145,8 @@ export function InvestmentsView({
   );
 
   const plan = useMemo(
-    () => buildPersonalizedPlan(monthlyMandatoryExpenses, investments, freeSurplusThisMonth),
-    [monthlyMandatoryExpenses, investments, freeSurplusThisMonth]
+    () => buildPersonalizedPlan(monthlyMandatoryExpenses, investments, typicalMonthlySurplus),
+    [monthlyMandatoryExpenses, investments, typicalMonthlySurplus]
   );
 
   const simAmount = Math.max(0, parseBRLInput(simAmountStr) || 0);
@@ -507,6 +509,12 @@ export function InvestmentsView({
               <strong className="font-mono-num text-ink">
                 {formatBRL(plan.emergencyTarget, hideValues)}
               </strong>
+            </p>
+            <p className="mt-0.5 text-[11px] text-ink-muted">
+              Base: média das obrigatórias dos próximos 6 meses (
+              {formatBRL(plan.baseMonthlyMandatory, hideValues)}/mês).
+              {plan.excludedNames.length > 0 &&
+                ` Não conta como reserva: ${plan.excludedNames.join(', ')} (garante o limite do cartão).`}
             </p>
 
             <div className="mt-4 divide-y divide-hairline">

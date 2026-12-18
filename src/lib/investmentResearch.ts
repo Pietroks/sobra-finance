@@ -371,19 +371,24 @@ export interface PersonalizedRecommendation {
 export function buildPersonalizedPlan(
   monthlyMandatoryExpenses: number,
   investments: InvestmentItem[],
-  freeSurplusThisMonth: number
+  typicalMonthlySurplus: number
 ): {
   emergencyTarget: number;
+  baseMonthlyMandatory: number;
   currentLiquidReserve: number;
+  excludedNames: string[];
   recommendations: PersonalizedRecommendation[];
 } {
+  // Média das obrigatórias dos próximos meses (calculada no FinanceApp); 2000 só se não houver dados
   const baseMandatory = monthlyMandatoryExpenses > 0 ? monthlyMandatoryExpenses : 2000;
-  const emergencyTarget = baseMandatory * 6; // 6 meses de contas obrigatórias
+  const emergencyTarget = Math.round(baseMandatory * 6); // 6 meses de contas obrigatórias
 
-  // Cofrinhos (metas com destino específico, ex: comprar TV) não entram como Reserva de Emergência
-  const reserveInvestments = investments.filter(
-    (i) => !((i.targetAmount ?? 0) > 0 || (i.monthlyGoal ?? 0) > 0)
-  );
+  // Cofrinhos (metas com destino, ex: TV) e CDBs que garantem limite de cartão não são reserva:
+  // o primeiro tem outro destino e o segundo pode estar travado segurando compras no cartão.
+  const isGoal = (i: InvestmentItem) => (i.targetAmount ?? 0) > 0 || (i.monthlyGoal ?? 0) > 0;
+  const isCardCollateral = (i: InvestmentItem) => /limite\s+garantido/i.test(i.name);
+  const reserveInvestments = investments.filter((i) => !isGoal(i) && !isCardCollateral(i));
+  const excludedNames = investments.filter(isCardCollateral).map((i) => i.name);
 
   const currentLiquidReserve = reserveInvestments
     .filter((i) => i.liquidity === 'imediata_d0' || i.liquidity === 'd1')
@@ -393,26 +398,30 @@ export function buildPersonalizedPlan(
     .filter((i) => i.liquidity === 'curto_6m' || i.liquidity === 'medio_12m')
     .reduce((sum, i) => sum + i.currentValue, 0);
 
-  const c6QuickCashTarget = Math.max(baseMandatory * 1, 1000);
+  const c6QuickCashTarget = Math.max(Math.round(baseMandatory), 1000);
   const reserveReached = currentLiquidReserve >= emergencyTarget;
+  const excessLiquid = Math.max(0, currentLiquidReserve - emergencyTarget);
+  const step3Target = Math.max(Math.round(Math.max(typicalMonthlySurplus, 0) * 12), 3000);
+  const brl = (v: number) =>
+    v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 
   const recommendations: PersonalizedRecommendation[] = [
     {
       step: 1,
-      title: 'Caixa Rápido no C6 (1 mês de contas)',
-      subtitle: 'CDB Liquidez Diária C6 (~101,5% CDI • D+0)',
+      title: 'Caixa Rápido (1 mês de contas)',
+      subtitle: 'CDB Liquidez Diária C6 (D+0)',
       suggestedOptionId: 'cdb_c6_1015',
       targetAmount: c6QuickCashTarget,
       currentProgress: Math.min(currentLiquidReserve, c6QuickCashTarget),
       status: currentLiquidReserve >= c6QuickCashTarget ? 'concluido' : 'prioridade',
       rationale:
-        'Mantém 1 mês das suas contas obrigatórias rendendo todo dia dentro do próprio C6 Bank, com resgate na hora para qualquer imprevisto.',
+        'Um mês das suas contas obrigatórias rendendo todo dia, com resgate na hora para qualquer imprevisto.',
     },
     {
       step: 2,
-      title: 'Reserva de Emergência (até 6 meses)',
-      subtitle: 'CDB 105% CDI (Sofisa) ou Tesouro Selic (D+1)',
-      suggestedOptionId: 'cdb_sofisa_105',
+      title: 'Reserva de Emergência (6 meses)',
+      subtitle: 'CDB Liquidez Diária (≥100% CDI) ou Tesouro Selic',
+      suggestedOptionId: 'cdb_c6_1015',
       targetAmount: emergencyTarget,
       currentProgress: Math.min(currentLiquidReserve, emergencyTarget),
       status: reserveReached
@@ -420,25 +429,31 @@ export function buildPersonalizedPlan(
         : currentLiquidReserve >= c6QuickCashTarget
           ? 'prioridade'
           : 'em_andamento',
-      rationale:
-        'Protege 6 meses dos seus gastos obrigatórios com liquidez imediata/D+1 e rendimento máximo sem prender seu dinheiro.',
+      rationale: reserveReached
+        ? 'Reserva completa: 6 meses de contas obrigatórias com resgate imediato.'
+        : `Faltam ${brl(emergencyTarget - currentLiquidReserve)} para cobrir 6 meses de contas obrigatórias. Pode ficar no mesmo CDB do C6: a diferença para outros bancos é de poucos reais por ano.`,
     },
     {
       step: 3,
-      title: 'Turbine o que sobra (6 a 12 meses)',
-      subtitle: 'LCI / LCA 90% CDI — Isento de IR (carência 6m)',
+      title: 'Turbine o que sobra (dinheiro que pode esperar 6+ meses)',
+      subtitle: 'LCI / LCA ~90% CDI — Isento de IR (carência mínima 6m)',
       suggestedOptionId: 'lci_lca_90',
-      targetAmount: Math.max(freeSurplusThisMonth * 6, 3000),
+      targetAmount: step3Target,
       currentProgress: shortTermTotal,
       status: reserveReached ? 'prioridade' : 'em_andamento',
-      rationale:
-        'Depois de montar sua reserva imediata, dinheiro que pode esperar 6 meses rende bem mais em LCI/LCA por não pagar Imposto de Renda.',
+      rationale: !reserveReached
+        ? 'Só depois da reserva completa. Meta: o que você consegue guardar em 12 meses.'
+        : excessLiquid >= 500
+          ? `Você tem ${brl(excessLiquid)} acima da reserva em liquidez diária, que pode ir para LCI/LCA se não for precisar dele por 6 meses.`
+          : 'Reserva completa: a partir de agora, o que sobrar por mês pode ir para LCI/LCA se puder esperar 6 meses.',
     },
   ];
 
   return {
     emergencyTarget,
+    baseMonthlyMandatory: baseMandatory,
     currentLiquidReserve,
+    excludedNames,
     recommendations,
   };
 }
