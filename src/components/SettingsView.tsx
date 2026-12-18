@@ -14,6 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { FinanceState } from '../types/finance';
+import { NotificationSettings } from './NotificationSettings';
 
 interface SettingsViewProps {
   state: FinanceState;
@@ -196,6 +197,8 @@ export function SettingsView({
           </button>
         </form>
       </section>
+
+      <NotificationSettings />
 
       <section className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
         <div className="space-y-3 p-4">

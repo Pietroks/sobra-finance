@@ -20,6 +20,8 @@ model User {
   transactions   Transaction[]
   recurringBills RecurringBill[]
   investments    Investment[]
+  notifyMode        String             @default("both") // "both" | "same_day" | "day_before" | "off"
+  pushSubscriptions PushSubscription[]
 }
 
 model Transaction {
@@ -85,4 +87,33 @@ model Investment {
   createdAt      DateTime @default(now())
 
   @@index([userId])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// Configurações globais do app (ex.: chaves VAPID das notificações push)
+model AppConfig {
+  key   String @id
+  value String
+}
+
+// Evita enviar o mesmo lembrete duas vezes no mesmo dia
+model NotificationLog {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String // "today" | "tomorrow"
+  date      String // YYYY-MM-DD (data do vencimento)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, kind, date])
 }
