@@ -145,8 +145,17 @@ export function InvestmentsView({
   );
 
   const plan = useMemo(
-    () => buildPersonalizedPlan(monthlyMandatoryExpenses, investments, typicalMonthlySurplus),
-    [monthlyMandatoryExpenses, investments, typicalMonthlySurplus]
+    () =>
+      buildPersonalizedPlan(
+        monthlyMandatoryExpenses,
+        // Usa o valor estimado de hoje (saldo salvo + rendimento líquido desde a última atualização)
+        investments.map((i) => ({
+          ...i,
+          currentValue: yieldMap.get(i.id)?.estimatedCurrentValue ?? i.currentValue,
+        })),
+        typicalMonthlySurplus
+      ),
+    [monthlyMandatoryExpenses, investments, typicalMonthlySurplus, yieldMap]
   );
 
   const simAmount = Math.max(0, parseBRLInput(simAmountStr) || 0);
