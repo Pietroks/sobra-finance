@@ -780,6 +780,49 @@ export function FinanceApp() {
     }
   }
 
+  // Resgate total: o investimento sai da carteira e (opcionalmente) o valor volta para a conta
+  async function handleRedeemInvestment(
+    id: string,
+    amount: number,
+    toAccount: boolean
+  ): Promise<boolean> {
+    const target = state?.investments.find((i) => i.id === id);
+    if (!target) return false;
+
+    if (toAccount) {
+      const ok = await handleAdjustAccountBalance(amount);
+      if (!ok) return false;
+    }
+
+    setState((prev) =>
+      prev ? { ...prev, investments: prev.investments.filter((i) => i.id !== id) } : prev
+    );
+
+    scheduleUndoableDelete({
+      label: toAccount
+        ? `"${target.name}" resgatado: +${formatBRL(amount)} na conta`
+        : `"${target.name}" resgatado e removido da carteira`,
+      undo: () => {
+        setState((prev) =>
+          prev ? { ...prev, investments: [target, ...prev.investments] } : prev
+        );
+        if (toAccount) void handleAdjustAccountBalance(-amount);
+      },
+      commit: async () => {
+        try {
+          const res = await fetch(`/api/investments/${id}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error('failed');
+        } catch {
+          setState((prev) =>
+            prev ? { ...prev, investments: [target, ...prev.investments] } : prev
+          );
+          notifyError('Não foi possível remover o investimento resgatado.');
+        }
+      },
+    });
+    return true;
+  }
+
   function handleDeleteInvestment(id: string) {
     const target = state?.investments.find((i) => i.id === id);
     if (!target) return;
@@ -1045,6 +1088,7 @@ export function FinanceApp() {
             onAddInvestment={handleAddInvestment}
             onUpdateInvestment={handleUpdateInvestment}
             onAdjustAccountBalance={handleAdjustAccountBalance}
+            onRedeemInvestment={handleRedeemInvestment}
             onDeleteInvestment={handleDeleteInvestment}
             onRefreshRates={async () => {
               const next = await fetchMarketRates();

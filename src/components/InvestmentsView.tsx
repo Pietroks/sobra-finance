@@ -45,6 +45,7 @@ interface InvestmentsViewProps {
   onAddInvestment: (item: InvestmentItem) => Promise<boolean>;
   onUpdateInvestment: (id: string, patch: Partial<InvestmentItem>) => Promise<boolean>;
   onAdjustAccountBalance: (delta: number) => Promise<boolean>;
+  onRedeemInvestment: (id: string, amount: number, toAccount: boolean) => Promise<boolean>;
   onDeleteInvestment: (id: string) => void;
   onRefreshRates: () => Promise<void>;
 }
@@ -66,6 +67,7 @@ export function InvestmentsView({
   onAddInvestment,
   onUpdateInvestment,
   onAdjustAccountBalance,
+  onRedeemInvestment,
   onDeleteInvestment,
   onRefreshRates,
 }: InvestmentsViewProps) {
@@ -321,6 +323,22 @@ export function InvestmentsView({
     const estVal = yieldMap.get(inv.id)?.estimatedCurrentValue ?? inv.currentValue;
     if (editInvMode === 'withdraw' && val > estVal + 0.005) {
       setEditInvError('O resgate não pode ser maior que o saldo do investimento.');
+      return;
+    }
+    if (editInvMode === 'withdraw' && val >= estVal - 0.005) {
+      // Resgate total: remove o investimento da carteira
+      setSavingInv(true);
+      const redeemed = await onRedeemInvestment(
+        inv.id,
+        Number(estVal.toFixed(2)),
+        editLinkAccount
+      );
+      setSavingInv(false);
+      if (redeemed) {
+        setEditingInvId(null);
+      } else {
+        setEditInvError('Não foi possível resgatar. Tente novamente.');
+      }
       return;
     }
     let patch: Partial<InvestmentItem>;
@@ -1461,6 +1479,17 @@ export function InvestmentsView({
                               Salvar
                             </button>
                           </div>
+                          {editInvMode === 'withdraw' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditCurrentValStr(numberToCurrencyMask(displayCurrent))
+                              }
+                              className="flex h-11 items-center rounded-full border border-hairline bg-surface-elevated px-3.5 text-xs font-semibold text-ink"
+                            >
+                              Resgatar tudo ({formatBRL(displayCurrent, hideValues)}) — sai da carteira
+                            </button>
+                          )}
                           {(editInvMode === 'deposit' || editInvMode === 'withdraw') && (
                             <label
                               htmlFor={`edit-inv-link-${inv.id}`}
