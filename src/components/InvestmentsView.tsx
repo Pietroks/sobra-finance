@@ -44,6 +44,7 @@ interface InvestmentsViewProps {
   hideValues: boolean;
   onAddInvestment: (item: InvestmentItem) => Promise<boolean>;
   onUpdateInvestment: (id: string, patch: Partial<InvestmentItem>) => Promise<boolean>;
+  onAdjustAccountBalance: (delta: number) => Promise<boolean>;
   onDeleteInvestment: (id: string) => void;
   onRefreshRates: () => Promise<void>;
 }
@@ -64,6 +65,7 @@ export function InvestmentsView({
   hideValues,
   onAddInvestment,
   onUpdateInvestment,
+  onAdjustAccountBalance,
   onDeleteInvestment,
   onRefreshRates,
 }: InvestmentsViewProps) {
@@ -89,7 +91,11 @@ export function InvestmentsView({
   const [isTaxFree, setIsTaxFree] = useState(false);
 
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
-  const [editInvMode, setEditInvMode] = useState<'deposit' | 'balance' | 'details'>('deposit');
+  const [editInvMode, setEditInvMode] = useState<'deposit' | 'withdraw' | 'balance' | 'details'>(
+    'deposit'
+  );
+  // Aporte sai da conta / resgate volta para a conta (ajusta o saldo em conta automaticamente)
+  const [editLinkAccount, setEditLinkAccount] = useState(true);
   const [editCurrentValStr, setEditCurrentValStr] = useState('');
   const [editAmountInvestedStr, setEditAmountInvestedStr] = useState('');
   const [editName, setEditName] = useState('');
@@ -228,8 +234,12 @@ export function InvestmentsView({
     }
   }
 
-  function openInvEditor(inv: InvestmentItem, mode: 'deposit' | 'balance' | 'details' = 'deposit') {
+  function openInvEditor(
+    inv: InvestmentItem,
+    mode: 'deposit' | 'withdraw' | 'balance' | 'details' = 'deposit'
+  ) {
     setEditInvError(null);
+    setEditLinkAccount(true);
     setEditingInvId(inv.id);
     setEditInvMode(mode);
     const estVal = yieldMap.get(inv.id)?.estimatedCurrentValue ?? inv.currentValue;
@@ -297,30 +307,53 @@ export function InvestmentsView({
       editInvMode === 'balance' && editCurrentValStr.trim() === ''
         ? 0
         : parseBRLInput(editCurrentValStr);
-    if (!Number.isFinite(val) || (editInvMode === 'deposit' ? val <= 0 : val < 0)) {
+    const isMovement = editInvMode === 'deposit' || editInvMode === 'withdraw';
+    if (!Number.isFinite(val) || (isMovement ? val <= 0 : val < 0)) {
       setEditInvError(
         editInvMode === 'deposit'
           ? 'Informe um valor de aporte maior que zero.'
-          : 'Informe um saldo válido (zero ou maior).'
+          : editInvMode === 'withdraw'
+            ? 'Informe um valor de resgate maior que zero.'
+            : 'Informe um saldo válido (zero ou maior).'
       );
       return;
     }
     const estVal = yieldMap.get(inv.id)?.estimatedCurrentValue ?? inv.currentValue;
-    const patch =
-      editInvMode === 'deposit'
-        ? {
-            amountInvested: Number((inv.amountInvested + val).toFixed(2)),
-            currentValue: Number((estVal + val).toFixed(2)),
-            startDate: getTodayISO(),
-          }
-        : {
-            currentValue: val,
-            startDate: getTodayISO(),
-          };
+    if (editInvMode === 'withdraw' && val > estVal + 0.005) {
+      setEditInvError('O resgate não pode ser maior que o saldo do investimento.');
+      return;
+    }
+    let patch: Partial<InvestmentItem>;
+    if (editInvMode === 'deposit') {
+      patch = {
+        amountInvested: Number((inv.amountInvested + val).toFixed(2)),
+        currentValue: Number((estVal + val).toFixed(2)),
+        startDate: getTodayISO(),
+      };
+    } else if (editInvMode === 'withdraw') {
+      // Reduz o valor aplicado na mesma proporção do resgate (mantém o lucro proporcional)
+      const share = estVal > 0 ? Math.min(1, val / estVal) : 1;
+      patch = {
+        amountInvested: Number(Math.max(0, inv.amountInvested * (1 - share)).toFixed(2)),
+        currentValue: Number(Math.max(0, estVal - val).toFixed(2)),
+        startDate: getTodayISO(),
+      };
+    } else {
+      patch = {
+        currentValue: val,
+        startDate: getTodayISO(),
+      };
+    }
     setSavingInv(true);
     const ok = await onUpdateInvestment(inv.id, patch);
+    let accountOk = true;
+    if (ok && isMovement && editLinkAccount) {
+      accountOk = await onAdjustAccountBalance(editInvMode === 'deposit' ? -val : val);
+    }
     setSavingInv(false);
-    if (ok) {
+    if (ok && accountOk) {
+      setEditingInvId(null);
+    } else if (ok) {
       setEditingInvId(null);
     } else {
       setEditInvError('Não foi possível salvar. Tente novamente.');
@@ -1095,7 +1128,7 @@ export function InvestmentsView({
                             {editInvError}
                           </p>
                         )}
-                        <div className="grid grid-cols-3 gap-1 rounded-full border border-hairline bg-obsidian p-1">
+                        <div className="grid grid-cols-4 gap-1 rounded-full border border-hairline bg-obsidian p-1">
                           <button
                             type="button"
                             onClick={() => {
@@ -1110,6 +1143,21 @@ export function InvestmentsView({
                             }`}
                           >
                             + Aporte
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditInvError(null);
+                              setEditInvMode('withdraw');
+                              setEditCurrentValStr('');
+                            }}
+                            className={`h-11 whitespace-nowrap rounded-full px-1 text-xs font-bold ${
+                              editInvMode === 'withdraw'
+                                ? 'bg-amber-bill text-obsidian'
+                                : 'text-ink-secondary'
+                            }`}
+                          >
+                            − Resgate
                           </button>
                           <button
                             type="button"
@@ -1372,6 +1420,7 @@ export function InvestmentsView({
                             </div>
                           </div>
                         ) : (
+                          <div className="space-y-1.5">
                           <div className="flex items-center gap-2">
                             <div className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-mint/50 bg-obsidian px-3">
                               <span className="font-mono-num text-xs font-bold text-ink-muted">
@@ -1383,7 +1432,9 @@ export function InvestmentsView({
                                 aria-label={
                                   editInvMode === 'deposit'
                                     ? 'Valor do novo aporte (R$)'
-                                    : 'Novo saldo atualizado (R$)'
+                                    : editInvMode === 'withdraw'
+                                      ? 'Valor do resgate (R$)'
+                                      : 'Novo saldo atualizado (R$)'
                                 }
                                 placeholder="0,00"
                                 value={editCurrentValStr}
@@ -1409,6 +1460,24 @@ export function InvestmentsView({
                               <Check className="h-4 w-4" />
                               Salvar
                             </button>
+                          </div>
+                          {(editInvMode === 'deposit' || editInvMode === 'withdraw') && (
+                            <label
+                              htmlFor={`edit-inv-link-${inv.id}`}
+                              className="flex min-h-[44px] items-center gap-2 text-xs text-ink-secondary"
+                            >
+                              <input
+                                id={`edit-inv-link-${inv.id}`}
+                                type="checkbox"
+                                checked={editLinkAccount}
+                                onChange={(e) => setEditLinkAccount(e.target.checked)}
+                                className="h-4 w-4 accent-mint"
+                              />
+                              {editInvMode === 'deposit'
+                                ? 'Saiu do saldo em conta (desconta da conta)'
+                                : 'Voltou para o saldo em conta (soma na conta)'}
+                            </label>
+                          )}
                           </div>
                         )}
                       </form>

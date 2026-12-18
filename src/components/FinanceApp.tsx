@@ -234,6 +234,27 @@ export function FinanceApp() {
     }
   }
 
+  // Ajusta o saldo em conta por um valor (ex.: aporte saiu da conta, resgate voltou para a conta)
+  async function handleAdjustAccountBalance(delta: number): Promise<boolean> {
+    if (!state || !Number.isFinite(delta) || delta === 0) return true;
+    const previous = state.initialBalance;
+    const nextInitialBalance = Number((previous + delta).toFixed(2));
+    setState((prev) => (prev ? { ...prev, initialBalance: nextInitialBalance } : prev));
+    try {
+      const res = await fetch('/api/account', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initialBalance: nextInitialBalance }),
+      });
+      if (!res.ok) throw new Error('failed');
+      return true;
+    } catch {
+      setState((prev) => (prev ? { ...prev, initialBalance: previous } : prev));
+      notifyError('Investimento salvo, mas não foi possível ajustar o saldo em conta. Use "Conciliar saldo".');
+      return false;
+    }
+  }
+
   async function handleUpdateAccountName(accountName: string): Promise<boolean> {
     const previous = state?.accountName;
     setState((prev) => (prev ? { ...prev, accountName } : prev));
@@ -1023,6 +1044,7 @@ export function FinanceApp() {
             hideValues={hideValues}
             onAddInvestment={handleAddInvestment}
             onUpdateInvestment={handleUpdateInvestment}
+            onAdjustAccountBalance={handleAdjustAccountBalance}
             onDeleteInvestment={handleDeleteInvestment}
             onRefreshRates={async () => {
               const next = await fetchMarketRates();
