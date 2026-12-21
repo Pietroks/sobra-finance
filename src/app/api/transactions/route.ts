@@ -42,15 +42,22 @@ export async function POST(request: Request) {
 
   const createdTxs = [];
   for (const tx of incomingTxs) {
+    const amount = Number(tx.amount);
+    if (!Number.isFinite(amount) || amount < 0) {
+      return NextResponse.json({ error: 'Valor inválido.' }, { status: 400 });
+    }
+    if (typeof tx.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(tx.date)) {
+      return NextResponse.json({ error: 'Data inválida.' }, { status: 400 });
+    }
     const created = await prisma.transaction.create({
       data: {
         userId: session.userId,
         title: String(tx.title || 'Lançamento'),
-        amount: Number(tx.amount || 0),
-        kind: String(tx.kind || 'expense'),
+        amount,
+        kind: tx.kind === 'income' ? 'income' : 'expense',
         category: String(tx.category || 'outros'),
-        date: String(tx.date),
-        monthKey: String(tx.monthKey || String(tx.date).slice(0, 7)),
+        date: tx.date,
+        monthKey: tx.date.slice(0, 7),
         frequency: String(tx.frequency || 'daily'),
         isMandatory: Boolean(tx.isMandatory),
         isPaid: Boolean(tx.isPaid),

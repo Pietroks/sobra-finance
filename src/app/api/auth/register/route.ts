@@ -15,9 +15,9 @@ export async function POST(request: Request) {
     if (!email || !email.includes('@')) {
       return NextResponse.json({ error: 'Informe um e-mail válido.' }, { status: 400 });
     }
-    if (password.length < 4) {
+    if (password.length < 8) {
       return NextResponse.json(
-        { error: 'A senha precisa ter pelo menos 4 caracteres.' },
+        { error: 'A senha precisa ter pelo menos 8 caracteres.' },
         { status: 400 }
       );
     }
@@ -98,8 +98,8 @@ export async function POST(request: Request) {
                     type: 'cdb_liquidez',
                     amountInvested: 1500,
                     currentValue: 1542.8,
-                    rateLabel: '101,5% CDI',
-                    cdiPercentage: 101.5,
+                    rateLabel: '102% CDI',
+                    cdiPercentage: 102,
                     isTaxFree: false,
                     liquidity: 'imediata_d0',
                     startDate: today,

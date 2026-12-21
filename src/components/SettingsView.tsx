@@ -60,8 +60,8 @@ export function SettingsView({
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
     setPwdError(null);
-    if (newPassword.length < 4) {
-      setPwdError('A nova senha deve ter pelo menos 4 caracteres.');
+    if (newPassword.length < 8) {
+      setPwdError('A nova senha deve ter pelo menos 8 caracteres.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -240,11 +240,11 @@ export function SettingsView({
                 type="password"
                 autoComplete="new-password"
                 aria-label="Nova senha"
-                placeholder="Nova senha (mín. 4 caracteres)"
+                placeholder="Nova senha (mín. 8 caracteres)"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
-                minLength={4}
+                minLength={8}
                 className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
               />
               <input
@@ -255,7 +255,7 @@ export function SettingsView({
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                minLength={4}
+                minLength={8}
                 className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
               />
               <button

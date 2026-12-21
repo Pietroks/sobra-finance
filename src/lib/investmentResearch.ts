@@ -13,6 +13,7 @@ export interface InvestmentOption {
   fixedIrRate?: number; // ex: LFTS11 = 0.25
   exemptIof?: boolean; // ex: LFTS11 = true
   b3FeeOver10k?: boolean; // Tesouro Selic
+  poupancaRule?: boolean; // Poupança: 0,5% a.m. + TR (Selic > 8,5%) ou 70% da Selic + TR
   fgcCovered: boolean;
   minInvestment: number;
   riskLevel: 'soberano' | 'baixo' | 'moderado';
@@ -31,6 +32,16 @@ const IOF_TABLE: Record<number, number> = {
   21: 0.30, 22: 0.26, 23: 0.23, 24: 0.20, 25: 0.16,
   26: 0.13, 27: 0.10, 28: 0.06, 29: 0.03,
 };
+
+// TR média estimada (% a.a.). Em 2026 a poupança rendeu ~0,57%–0,67% ao mês, ou seja, 0,5% + TR de ~0,1%.
+const TR_ESTIMATE_ANNUAL = 1.2;
+
+// Regra da poupança (depósitos desde 04/05/2012): Selic > 8,5% a.a. → 0,5% ao mês + TR;
+// Selic ≤ 8,5% a.a. → 70% da Selic + TR.
+export function poupancaAnnualRate(selic: number): number {
+  const base = selic > 8.5 ? (Math.pow(1.005, 12) - 1) * 100 : selic * 0.7;
+  return Number((base + TR_ESTIMATE_ANNUAL).toFixed(2));
+}
 
 export function getIrRateByDays(days: number): number {
   if (days <= 180) return 0.225;
@@ -71,12 +82,12 @@ export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
   },
   {
     id: 'cdb_c6_1015',
-    name: 'CDB Liquidez Diária ~101,5% CDI',
+    name: 'CDB Liquidez Diária 102% CDI',
     institution: 'C6 Bank',
     category: 'liquidez_imediata',
     liquidity: 'imediata_d0',
     lockupDays: 0,
-    cdiPercent: 101.5,
+    cdiPercent: 102,
     isTaxFree: false,
     fgcCovered: true,
     minInvestment: 20,
@@ -88,7 +99,7 @@ export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
       'Protegido pelo FGC até R$ 250 mil',
     ],
     cons: [
-      'Taxa ligeiramente menor que Sofisa/Daycoval (~101% a 102% CDI)',
+      'Taxa um pouco menor que Sofisa (105%) e Daycoval (104%)',
       'Incide IR regressivo e IOF antes de 30 dias',
     ],
     bestFor: 'Dinheiro do dia a dia, caixa do mês e parte de acesso ultrarrápido da reserva.',
@@ -128,7 +139,7 @@ export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
     cdiPercent: 104,
     isTaxFree: false,
     fgcCovered: true,
-    minInvestment: 100,
+    minInvestment: 1000,
     riskLevel: 'baixo',
     highlight: 'Ótima opção para diversificar bancos com liquidez D+0',
     pros: [
@@ -138,14 +149,14 @@ export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
     ],
     cons: [
       'IR regressivo e IOF nos primeiros 30 dias',
-      'Aporte mínimo pode variar conforme emissão',
+      'Aplicação mínima de R$ 1.000',
     ],
     bestFor: 'Diversificar a reserva de emergência entre mais de um banco.',
   },
   {
     id: 'lci_lca_90',
     name: 'LCI / LCA Pós-fixada 90% CDI (Isenta IR)',
-    institution: 'Bancos Médios / C6 Invest',
+    institution: 'Bancos médios / corretoras',
     category: 'curto_prazo_6m',
     liquidity: 'curto_6m',
     lockupDays: 180,
@@ -161,7 +172,8 @@ export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
       'Garantia do FGC até R$ 250 mil',
     ],
     cons: [
-      'Carência obrigatória mínima de 6 meses (dinheiro fica travado nesse período)',
+      'Prazo mínimo de 6 meses por regra do CMN (dinheiro fica travado nesse período)',
+      'No C6, as LCIs exigem mais (mínimo de R$ 5 mil e 1 a 3 anos); compare em outros bancos',
       'NÃO serve para reserva de emergência imediata',
     ],
     bestFor: 'Dinheiro que você tem certeza que não vai mexer pelos próximos 6 a 12 meses (viagem, troca de celular/carro).',
@@ -198,7 +210,7 @@ export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
     category: 'referencia',
     liquidity: 'imediata_d0',
     lockupDays: 0,
-    fixedAnnualRate: 7.9, // 6.17% + TR aproximada
+    poupancaRule: true, // taxa calculada pela regra da poupança a partir da Selic
     isTaxFree: true,
     fgcCovered: true,
     minInvestment: 1,
@@ -237,7 +249,9 @@ export function simulateInvestment(
   const years = safeDays / 365;
 
   let annualGrossRate = 0;
-  if (option.fixedAnnualRate !== undefined) {
+  if (option.poupancaRule) {
+    annualGrossRate = poupancaAnnualRate(rates.selic) / 100;
+  } else if (option.fixedAnnualRate !== undefined) {
     annualGrossRate = option.fixedAnnualRate / 100;
   } else if (option.cdiPercent !== undefined) {
     annualGrossRate = (rates.cdi * (option.cdiPercent / 100)) / 100;
@@ -315,7 +329,7 @@ export function estimatePortfolioYield(
   const isTaxFreeEffective = inv.isTaxFree || inv.type === 'poupanca';
   const annualGrossRate =
     inv.type === 'poupanca'
-      ? 0.079
+      ? poupancaAnnualRate(rates.selic) / 100
       : (rates.cdi * ((cdiPercent ?? 100) / 100)) / 100;
 
   let daysElapsed = 0;

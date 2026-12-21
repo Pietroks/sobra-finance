@@ -21,9 +21,20 @@ export async function GET() {
     return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 });
   }
 
+  // Fixa o mês de referência do saldo: o mês do lançamento mais antigo (ou o mês atual).
+  // Sem isso, na virada do mês o saldo voltaria ao valor inicial e perderia os lançamentos anteriores.
+  let balanceMonth = user.balanceMonth;
+  if (!balanceMonth) {
+    const months = user.transactions.map((t) => t.monthKey).filter(Boolean).sort();
+    balanceMonth =
+      months[0] ?? new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 7);
+    await prisma.user.update({ where: { id: user.id }, data: { balanceMonth } });
+  }
+
   return NextResponse.json({
     accountName: user.accountName,
     initialBalance: user.initialBalance,
+    balanceMonth,
     monthlyBudgetAlertPercent: 75,
     bankSync: {
       bankName: 'C6 Bank',

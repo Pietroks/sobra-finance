@@ -232,8 +232,14 @@ export function FinanceApp() {
   // Concilia "Quanto tem na conta hoje" calculando initialBalance automaticamente
   async function handleReconcileTodayBalance(targetTodayBalance: number) {
     if (!summary || !state) return;
+    // O que já entrou/saiu desde o início de balanceMonth até hoje (meses anteriores + mês atual)
     const deltaAlreadyApplied =
-      summary.incomeReceived - summary.mandatoryPaid - summary.variablePaid + summary.transfersNet;
+      summary.initialBalance -
+      state.initialBalance +
+      summary.incomeReceived -
+      summary.mandatoryPaid -
+      summary.variablePaid +
+      summary.transfersNet;
     const nextInitialBalance = Number((targetTodayBalance - deltaAlreadyApplied).toFixed(2));
     const previous = state.initialBalance;
 

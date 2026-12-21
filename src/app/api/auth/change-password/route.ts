@@ -16,9 +16,9 @@ export async function POST(request: Request) {
     if (!currentPassword) {
       return NextResponse.json({ error: 'Informe sua senha atual.' }, { status: 400 });
     }
-    if (newPassword.length < 4) {
+    if (newPassword.length < 8) {
       return NextResponse.json(
-        { error: 'A nova senha deve ter pelo menos 4 caracteres.' },
+        { error: 'A nova senha deve ter pelo menos 8 caracteres.' },
         { status: 400 }
       );
     }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { hashPassword, setSessionCookie, verifyPassword } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { clearFailures, getLockMinutes, registerFailure } from '@/lib/throttle';
 
 export async function POST(request: Request) {
   try {
@@ -18,10 +19,19 @@ export async function POST(request: Request) {
       );
     }
 
-    if (newPassword.length < 4) {
+    if (newPassword.length < 8) {
       return NextResponse.json(
-        { error: 'A nova senha deve ter pelo menos 4 caracteres.' },
+        { error: 'A nova senha deve ter pelo menos 8 caracteres.' },
         { status: 400 }
+      );
+    }
+
+    const throttleKey = `reset:${email}`;
+    const lockMinutes = await getLockMinutes(throttleKey);
+    if (lockMinutes > 0) {
+      return NextResponse.json(
+        { error: `Muitas tentativas erradas. Tente de novo em ${lockMinutes} min.` },
+        { status: 429 }
       );
     }
 
@@ -36,6 +46,7 @@ export async function POST(request: Request) {
     });
 
     if (!user || !user.recoveryCodeHash) {
+      await registerFailure(throttleKey);
       return NextResponse.json(
         { error: 'E-mail ou chave de recuperação inválidos.' },
         { status: 401 }
@@ -44,12 +55,14 @@ export async function POST(request: Request) {
 
     const valid = await verifyPassword(recoveryCode, user.recoveryCodeHash);
     if (!valid) {
+      await registerFailure(throttleKey);
       return NextResponse.json(
         { error: 'E-mail ou chave de recuperação inválidos.' },
         { status: 401 }
       );
     }
 
+    await clearFailures(throttleKey);
     const passwordHash = await hashPassword(newPassword);
     await prisma.user.update({
       where: { id: user.id },

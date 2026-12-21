@@ -27,8 +27,8 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     setError(null);
 
     if (mode === 'reset') {
-      if (password.length < 4) {
-        setError('A nova senha deve ter pelo menos 4 caracteres.');
+      if (password.length < 8) {
+        setError('A nova senha deve ter pelo menos 8 caracteres.');
         return;
       }
       if (password !== confirmPassword) {
@@ -243,11 +243,11 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                   id="auth-password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  placeholder={mode === 'login' ? 'Digite sua senha' : 'Mínimo 4 caracteres'}
+                  placeholder={mode === 'login' ? 'Digite sua senha' : 'Mínimo 8 caracteres'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={4}
+                  minLength={mode === 'login' ? 1 : 8}
                   className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
                 />
                 <button
@@ -279,7 +279,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
-                    minLength={4}
+                    minLength={8}
                     className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
                   />
                 </div>

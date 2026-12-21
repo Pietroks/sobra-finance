@@ -96,7 +96,8 @@ export interface BankSyncConfig {
 
 export interface FinanceState {
   accountName: string;
-  initialBalance: number; // Saldo manual em conta informado pelo usuário
+  initialBalance: number; // Saldo de abertura da conta no início de balanceMonth
+  balanceMonth?: string | null; // YYYY-MM em que o saldo de abertura vale
   monthlyBudgetAlertPercent: number;
   transactions: Transaction[];
   recurringBills: RecurringBill[];

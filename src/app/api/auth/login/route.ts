@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { setSessionCookie, verifyPassword } from '@/lib/auth';
+import { clearFailures, getLockMinutes, registerFailure } from '@/lib/throttle';
 
 export async function POST(request: Request) {
   try {
@@ -12,15 +13,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Preencha e-mail e senha.' }, { status: 400 });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
-      return NextResponse.json({ error: 'E-mail ou senha inválidos.' }, { status: 401 });
+    const throttleKey = `login:${email}`;
+    const lockMinutes = await getLockMinutes(throttleKey);
+    if (lockMinutes > 0) {
+      return NextResponse.json(
+        { error: `Muitas tentativas erradas. Tente de novo em ${lockMinutes} min.` },
+        { status: 429 }
+      );
     }
 
-    const valid = await verifyPassword(password, user.passwordHash);
-    if (!valid) {
+    const user = await prisma.user.findUnique({ where: { email } });
+    const valid = user ? await verifyPassword(password, user.passwordHash) : false;
+    if (!user || !valid) {
+      await registerFailure(throttleKey);
       return NextResponse.json({ error: 'E-mail ou senha inválidos.' }, { status: 401 });
     }
+    await clearFailures(throttleKey);
 
     await setSessionCookie({ userId: user.id, email: user.email, name: user.name });
 

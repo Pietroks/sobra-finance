@@ -15,6 +15,7 @@ model User {
   recoveryCodeHash String?
   accountName      String          @default("C6 Bank (Principal)")
   initialBalance Float           @default(0)
+  balanceMonth   String? // Mês (YYYY-MM) a partir do qual initialBalance vale como saldo de abertura
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   transactions   Transaction[]
@@ -116,4 +117,12 @@ model NotificationLog {
   createdAt DateTime @default(now())
 
   @@unique([userId, kind, date])
+}
+
+// Limita tentativas erradas de login/recuperação (proteção contra força bruta)
+model AuthThrottle {
+  key         String    @id // ex: "login:email@x.com"
+  failures    Int       @default(0)
+  firstAt     DateTime  @default(now())
+  lockedUntil DateTime?
 }

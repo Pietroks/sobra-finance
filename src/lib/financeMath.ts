@@ -41,6 +41,21 @@ export function getMonthTransactions(state: FinanceState, monthKey: string): Tra
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/**
+ * Saldo da conta no início de `monthKey`: o saldo base (válido no início de balanceMonth) mais
+ * tudo que já foi efetivamente pago/recebido de balanceMonth até o mês anterior.
+ */
+export function getOpeningBalance(state: FinanceState, monthKey: string): number {
+  const anchor = state.balanceMonth;
+  if (!anchor || monthKey <= anchor) return state.initialBalance;
+  let net = 0;
+  for (const tx of state.transactions) {
+    if (!tx.isPaid || tx.monthKey < anchor || tx.monthKey >= monthKey) continue;
+    net += tx.kind === 'income' ? tx.amount : -tx.amount;
+  }
+  return Number((state.initialBalance + net).toFixed(2));
+}
+
 export function computeMonthlySummary(state: FinanceState, monthKey: string): MonthlySummary {
   const monthTxs = getMonthTransactions(state, monthKey);
 
@@ -91,9 +106,12 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
   const variableTotal = variablePaid + variablePending;
   const totalExpensesMonth = mandatoryTotal + variableTotal;
 
-  // Saldo atual em conta = saldo base informado + entradas recebidas - gastos já pagos no mês
+  // Saldo de abertura do mês = saldo base + tudo que já foi pago/recebido nos meses anteriores
+  const openingBalance = getOpeningBalance(state, monthKey);
+
+  // Saldo atual em conta = saldo de abertura + entradas recebidas - gastos já pagos no mês
   const currentCashBalance =
-    state.initialBalance + incomeReceived - mandatoryPaid - variablePaid + transfersNet;
+    openingBalance + incomeReceived - mandatoryPaid - variablePaid + transfersNet;
 
   // Quanto sobra disponível depois de pagar tudo que é obrigatório (e considerando entradas previstas)
   const availableAfterMandatory = currentCashBalance + incomePending - mandatoryPending;
@@ -105,13 +123,13 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
   const suggestedMonthlyInvestment =
     projectedEndOfMonth > 100 ? Math.round(projectedEndOfMonth * 0.3) : 0;
 
-  const totalInflow = state.initialBalance + incomeReceived + incomePending;
+  const totalInflow = openingBalance + incomeReceived + incomePending;
   const commitmentRatio =
     totalInflow > 0 ? Math.min(100, (mandatoryTotal / totalInflow) * 100) : 0;
 
   return {
     monthKey,
-    initialBalance: state.initialBalance,
+    initialBalance: openingBalance,
     incomeReceived,
     incomePending,
     mandatoryPaid,
