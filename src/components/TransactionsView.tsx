@@ -293,7 +293,7 @@ export function TransactionsView({
 
                   <span
                     className={`font-mono-num shrink-0 whitespace-nowrap pr-2 text-sm font-semibold ${
-                      bill.kind === 'income' ? 'text-mint' : 'text-ink'
+                      bill.kind === 'income' ? 'text-mint' : 'text-coral'
                     }`}
                   >
                     {bill.kind === 'income' ? '+' : '-'}
@@ -360,7 +360,11 @@ export function TransactionsView({
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span
                     className={`font-mono-num whitespace-nowrap text-sm font-semibold ${
-                      tx.kind === 'income' ? 'text-mint' : 'text-ink'
+                      tx.kind === 'income'
+                        ? 'text-mint' // entrou dinheiro
+                        : tx.category === 'investimento' || tx.notes?.startsWith('cofrinho:')
+                          ? 'text-amber-bill' // saiu para investimento, cofrinho ou meta
+                          : 'text-coral' // saiu dinheiro
                     }`}
                   >
                     {tx.kind === 'income' ? '+' : '-'}
