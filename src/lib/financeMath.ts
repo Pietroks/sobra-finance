@@ -27,6 +27,7 @@ export interface MonthlySummary {
   variablePending: number;
   variableTotal: number;
   transfersNet: number; // resgates − aportes já feitos no mês (movimenta a conta, não é gasto/renda)
+  transfersPendingNet: number; // resgates − aportes planejados (ainda não feitos) no mês
   overdueTotal: number; // obrigatórias atrasadas de meses anteriores (só no mês atual)
   totalExpensesMonth: number;
   currentCashBalance: number; // Saldo atual estimado em conta
@@ -108,10 +109,14 @@ export function computeMonthlySummary(
   let variablePaid = 0;
   let variablePending = 0;
   let transfersNet = 0;
+  let transfersPendingNet = 0;
 
   for (const tx of monthTxs) {
     if (tx.category === 'investimento') {
-      if (tx.isPaid) transfersNet += tx.kind === 'income' ? tx.amount : -tx.amount;
+      // Transferência conta ↔ investimento: mexe no saldo, mas não é renda nem gasto
+      const signed = tx.kind === 'income' ? tx.amount : -tx.amount;
+      if (tx.isPaid) transfersNet += signed;
+      else transfersPendingNet += signed;
       continue;
     }
     if (tx.kind === 'income') {
@@ -166,7 +171,8 @@ export function computeMonthlySummary(
     openingBalance + incomeReceived - mandatoryPaid - variablePaid + transfersNet;
 
   // Quanto sobra disponível depois de pagar tudo que é obrigatório (e considerando entradas previstas)
-  const availableAfterMandatory = currentCashBalance + incomePending - mandatoryPending;
+  const availableAfterMandatory =
+    currentCashBalance + incomePending + transfersPendingNet - mandatoryPending;
 
   // Projeção final considerando também gastos variáveis pendentes
   const projectedEndOfMonth = availableAfterMandatory - variablePending;
@@ -191,6 +197,7 @@ export function computeMonthlySummary(
     variablePending,
     variableTotal,
     transfersNet,
+    transfersPendingNet,
     overdueTotal,
     totalExpensesMonth,
     currentCashBalance,
@@ -230,7 +237,14 @@ export function computeFutureProjection(
   while (cursor <= targetMonthKey && steps < 36) {
     const mSummary = computeMonthlySummary(state, cursor);
     lastOpening = carryBalance;
-    lastAvailable = Number((lastOpening + mSummary.incomePending - mSummary.mandatoryPending).toFixed(2));
+    lastAvailable = Number(
+      (
+        lastOpening +
+        mSummary.incomePending +
+        mSummary.transfersPendingNet -
+        mSummary.mandatoryPending
+      ).toFixed(2)
+    );
     lastEnd = Number((lastAvailable - mSummary.variablePending).toFixed(2));
     carryBalance = lastEnd;
     if (cursor === targetMonthKey) break;

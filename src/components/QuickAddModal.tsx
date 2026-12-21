@@ -50,9 +50,10 @@ const MORE_EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'lazer',
   'educacao',
   'outros',
+  'investimento',
 ];
 
-const INCOME_CATEGORIES: ExpenseCategory[] = ['salario', 'renda_extra'];
+const INCOME_CATEGORIES: ExpenseCategory[] = ['salario', 'renda_extra', 'investimento'];
 
 export function QuickAddModal({
   open,

@@ -307,6 +307,39 @@ export function FinanceApp() {
     if (!Number.isFinite(delta) || delta === 0) return null;
     const today = getTodayISO();
     const amount = Number(Math.abs(delta).toFixed(2));
+
+    // Se havia um resgate/aporte planejado neste mês, ele vira o lançamento real (sem duplicar)
+    const planned = state?.transactions.find(
+      (t) =>
+        t.category === 'investimento' &&
+        !t.isPaid &&
+        t.monthKey === today.slice(0, 7) &&
+        t.kind === (delta < 0 ? 'expense' : 'income')
+    );
+    if (planned) {
+      try {
+        const res = await fetch(`/api/transactions/${planned.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            isPaid: true,
+            amount,
+            date: today,
+            title: delta < 0 ? `Aporte: ${invName}` : `Resgate: ${invName}`,
+          }),
+        });
+        if (!res.ok) throw new Error('failed');
+        const updated = (await res.json()) as Transaction;
+        setState((prev) =>
+          prev
+            ? { ...prev, transactions: prev.transactions.map((t) => (t.id === updated.id ? updated : t)) }
+            : prev
+        );
+        return updated.id;
+      } catch {
+        // segue criando um lançamento novo
+      }
+    }
     const tx: Transaction = {
       id: createId('tx'),
       title: delta < 0 ? `Aporte: ${invName}` : `Resgate: ${invName}`,
