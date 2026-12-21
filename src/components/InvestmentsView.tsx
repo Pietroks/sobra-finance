@@ -538,10 +538,12 @@ export function InvestmentsView({
 
             <div className="mt-4 divide-y divide-hairline">
               {plan.recommendations.map((rec) => {
+                // Porcentagem real (pode passar de 100%); só a barra para no 100%
                 const pct =
                   rec.targetAmount > 0
-                    ? Math.min(100, Math.round((rec.currentProgress / rec.targetAmount) * 100))
+                    ? Math.round((rec.currentProgress / rec.targetAmount) * 100)
                     : 0;
+                const barPct = Math.min(100, Math.max(0, pct));
                 return (
                   <div key={rec.step} className="py-3.5 first:pt-0 last:pb-0">
                     <div className="flex items-start justify-between gap-2">
@@ -580,7 +582,7 @@ export function InvestmentsView({
                         <span className="font-mono-num font-bold text-ink">{pct}%</span>
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
-                        <div className="h-full rounded-full bg-mint" style={{ width: `${pct}%` }} />
+                        <div className="h-full rounded-full bg-mint" style={{ width: `${barPct}%` }} />
                       </div>
                     </div>
                   </div>

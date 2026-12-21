@@ -509,7 +509,7 @@ export function buildPersonalizedPlan(
       subtitle: 'CDB Liquidez Diária C6 (D+0)',
       suggestedOptionId: 'cdb_c6_1015',
       targetAmount: c6QuickCashTarget,
-      currentProgress: Math.min(currentLiquidReserve, c6QuickCashTarget),
+      currentProgress: Number(currentLiquidReserve.toFixed(2)),
       status: currentLiquidReserve >= c6QuickCashTarget ? 'concluido' : 'prioridade',
       rationale:
         'Um mês das suas contas obrigatórias rendendo todo dia, com resgate na hora para qualquer imprevisto.',
