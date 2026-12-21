@@ -64,7 +64,8 @@ const brl = (v: number) =>
  */
 export function computeFinancialHealth(params: {
   liquidReserve: number;
-  typicalMandatory: number;
+  reserveBaseMandatory: number; // média das obrigatórias (base da meta de 6 meses do Plano)
+  typicalMandatory: number; // obrigatórias nos meses com renda (base das fatias da renda)
   typicalIncome: number;
   typicalSurplus: number;
   debtTotal: number;
@@ -73,7 +74,9 @@ export function computeFinancialHealth(params: {
   const mandatory = Math.max(params.typicalMandatory, 0);
   const surplus = params.typicalSurplus;
 
-  const reserveMonths = mandatory > 0 ? params.liquidReserve / mandatory : params.liquidReserve > 0 ? 6 : 0;
+  const reserveBase = Math.max(params.reserveBaseMandatory, 0) || mandatory;
+  const reserveMonths =
+    reserveBase > 0 ? params.liquidReserve / reserveBase : params.liquidReserve > 0 ? 6 : 0;
   const reservePts = Math.round(Math.min(reserveMonths / 6, 1) * 35);
 
   const commitment = income > 0 ? mandatory / income : 1;
@@ -97,7 +100,7 @@ export function computeFinancialHealth(params: {
       tip:
         reserveMonths >= 6
           ? 'Reserva completa. Mantenha e só use para emergência.'
-          : `Junte mais ${brl(Math.max(0, mandatory * 6 - params.liquidReserve))} para chegar a 6 meses de contas.`,
+          : `Junte mais ${brl(Math.max(0, reserveBase * 6 - params.liquidReserve))} para chegar a 6 meses de contas.`,
     },
     {
       key: 'commitment',

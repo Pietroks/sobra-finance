@@ -249,7 +249,9 @@ export function FinanceApp() {
       .reduce((s, i) => s + estimatePortfolioYield(i, rates).estimatedCurrentValue, 0);
     return computeFinancialHealth({
       liquidReserve,
-      typicalMandatory: planBaseline.mandatory || currentMonthSummary.mandatoryTotal,
+      reserveBaseMandatory: planBaseline.mandatory || currentMonthSummary.mandatoryTotal,
+      // Nos meses com salário: renda − sobra = fixas (mesma base da fatia "Sobra")
+      typicalMandatory: Math.max(0, planBaseline.income - planBaseline.surplus),
       typicalIncome: planBaseline.income,
       typicalSurplus: planBaseline.surplus,
       debtTotal: futureInstallmentDebt(state, getMonthKey()) + currentMonthSummary.overdueTotal,
