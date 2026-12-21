@@ -17,6 +17,7 @@ import {
   computeFutureProjection,
   computeMonthlySummary,
   getMonthTransactions,
+  getOverdueMandatory,
   isBillActiveForMonth,
 } from '../lib/financeMath';
 import { fetchMarketRates } from '../lib/bcbRates';
@@ -182,7 +183,12 @@ export function FinanceApp() {
   );
 
   const summary = useMemo(
-    () => (state ? computeMonthlySummary(state, monthKey) : null),
+    () => (state ? computeMonthlySummary(state, monthKey, monthKey === getMonthKey()) : null),
+    [state, monthKey]
+  );
+
+  const overdueItems = useMemo(
+    () => (state && monthKey === getMonthKey() ? getOverdueMandatory(state, monthKey) : []),
     [state, monthKey]
   );
 
@@ -193,7 +199,7 @@ export function FinanceApp() {
 
   // Resumo sempre ancorado no mês atual para a aba Investir (evita mudar meta ao navegar meses)
   const currentMonthSummary = useMemo(
-    () => (state ? computeMonthlySummary(state, getMonthKey()) : null),
+    () => (state ? computeMonthlySummary(state, getMonthKey(), true) : null),
     [state]
   );
 
@@ -475,7 +481,8 @@ export function FinanceApp() {
   async function handleAdjustRecurringBillMonth(
     bill: RecurringBill,
     amount: number,
-    isPaid: boolean
+    isPaid: boolean,
+    targetMonthKey: string = monthKey
   ): Promise<boolean> {
     if (busyPayIds.has(bill.id)) return false;
     setBusyPayIds((prev) => new Set(prev).add(bill.id));
@@ -486,8 +493,8 @@ export function FinanceApp() {
       amount,
       kind: bill.kind,
       category: bill.category,
-      date: `${monthKey}-${dayStr}`,
-      monthKey,
+      date: `${targetMonthKey}-${dayStr}`,
+      monthKey: targetMonthKey,
       frequency: 'recurring',
       isMandatory: bill.isMandatory,
       isPaid,
@@ -544,8 +551,8 @@ export function FinanceApp() {
   }
 
   // Marca uma conta fixa ativa diretamente como paga na Home em 1 toque (com Desfazer + anti-duplo-toque)
-  async function handlePayRecurringBill(bill: RecurringBill) {
-    await handleAdjustRecurringBillMonth(bill, bill.amount, true);
+  async function handlePayRecurringBill(bill: RecurringBill, targetMonthKey?: string) {
+    await handleAdjustRecurringBillMonth(bill, bill.amount, true, targetMonthKey);
   }
 
   async function handleImportCsvTransactions(
@@ -1018,6 +1025,7 @@ export function FinanceApp() {
             summary={summary}
             futureProjection={futureProjection}
             monthTransactions={monthTransactions}
+            overdueItems={overdueItems}
             existingRuleIdsInMonth={existingRuleIdsInMonth}
             isCurrentMonth={monthKey === getMonthKey()}
             hideValues={hideValues}

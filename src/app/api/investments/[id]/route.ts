@@ -43,6 +43,9 @@ export async function PATCH(
       ...(typeof body.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.startDate)
         ? { startDate: body.startDate }
         : {}),
+      ...(typeof body.appliedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.appliedAt)
+        ? { appliedAt: body.appliedAt }
+        : {}),
       ...(typeof body.type === 'string' ? { type: body.type } : {}),
       ...(typeof body.liquidity === 'string' ? { liquidity: body.liquidity } : {}),
       ...(typeof body.isTaxFree === 'boolean' ? { isTaxFree: body.isTaxFree } : {}),

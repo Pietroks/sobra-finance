@@ -354,10 +354,20 @@ export function InvestmentsView({
     }
     let patch: Partial<InvestmentItem>;
     if (editInvMode === 'deposit') {
+      // Data média ponderada das aplicações: o dinheiro novo começa na faixa de IR de 22,5%
+      const today = getTodayISO();
+      const prevApplied = inv.appliedAt || inv.startDate || today;
+      const dayMs = 24 * 60 * 60 * 1000;
+      const prevMs = new Date(`${prevApplied}T12:00:00Z`).getTime();
+      const todayMs = new Date(`${today}T12:00:00Z`).getTime();
+      const weightedMs =
+        estVal + val > 0 ? prevMs + ((todayMs - prevMs) * val) / (estVal + val) : todayMs;
+      const appliedAt = new Date(Math.round(weightedMs / dayMs) * dayMs).toISOString().slice(0, 10);
       patch = {
         amountInvested: Number((inv.amountInvested + val).toFixed(2)),
         currentValue: Number((estVal + val).toFixed(2)),
-        startDate: getTodayISO(),
+        startDate: today,
+        appliedAt,
       };
     } else if (editInvMode === 'withdraw') {
       // Reduz o valor aplicado na mesma proporção do resgate (mantém o lucro proporcional)
@@ -1099,6 +1109,15 @@ export function InvestmentsView({
                           </span>
                         </div>
                       </div>
+                    )}
+
+                    {/* Quando o saldo foi conferido com o banco e quanto o app estimou desde então */}
+                    {inv.startDate && (
+                      <p className="text-[11px] text-ink-muted">
+                        {(est?.accruedNet ?? 0) > 0
+                          ? `Conferido com o banco em ${inv.startDate.slice(8, 10)}/${inv.startDate.slice(5, 7)} • +${formatBRL(est?.accruedNet ?? 0, hideValues)} estimado desde então (líquido)`
+                          : `Conferido com o banco em ${inv.startDate.slice(8, 10)}/${inv.startDate.slice(5, 7)} (valor líquido)`}
+                      </p>
                     )}
 
                     {/* Linha 2: Detalhes + Ações limpas */}

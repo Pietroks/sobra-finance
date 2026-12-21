@@ -7,6 +7,7 @@ import {
   FutureMonthProjection,
   isBillActiveForMonth,
   MonthlySummary,
+  OverdueItem,
 } from '../lib/financeMath';
 import {
   formatBRL,
@@ -22,6 +23,7 @@ interface HomeViewProps {
   summary: MonthlySummary;
   futureProjection: FutureMonthProjection | null;
   monthTransactions: Transaction[];
+  overdueItems: OverdueItem[];
   existingRuleIdsInMonth: Set<string>;
   isCurrentMonth: boolean;
   hideValues: boolean;
@@ -29,12 +31,13 @@ interface HomeViewProps {
   onGoToCurrentMonth: () => void;
   onReconcileTodayBalance: (targetTodayBalance: number) => void;
   onTogglePaid: (txId: string) => void;
-  onPayRecurringBill: (bill: RecurringBill) => void;
+  onPayRecurringBill: (bill: RecurringBill, targetMonthKey?: string) => void;
   onAdjustPendingTx: (txId: string, amount: number, isPaid: boolean) => Promise<boolean>;
   onAdjustRecurringBillMonth: (
     bill: RecurringBill,
     amount: number,
-    isPaid: boolean
+    isPaid: boolean,
+    targetMonthKey?: string
   ) => Promise<boolean>;
   onDepositGoal: (inv: InvestmentItem, amount: number) => void;
   onGoToPortfolio: () => void;
@@ -45,14 +48,15 @@ interface HomeViewProps {
 }
 
 type UnifiedMandatoryItem =
-  | { kind: 'tx'; id: string; day: number; tx: Transaction }
-  | { kind: 'bill'; id: string; day: number; bill: RecurringBill };
+  | { kind: 'tx'; id: string; day: number; tx: Transaction; overdueMonth?: string }
+  | { kind: 'bill'; id: string; day: number; bill: RecurringBill; overdueMonth?: string };
 
 export function HomeView({
   state,
   summary,
   futureProjection,
   monthTransactions,
+  overdueItems,
   existingRuleIdsInMonth,
   isCurrentMonth,
   hideValues,
@@ -93,7 +97,23 @@ export function HomeView({
       !existingRuleIdsInMonth.has(b.id)
   );
 
+  // Contas atrasadas de meses anteriores vêm primeiro (day 0)
+  const overdueUnified: UnifiedMandatoryItem[] = isCurrentMonth
+    ? overdueItems.map((o) =>
+        o.kind === 'tx'
+          ? { kind: 'tx' as const, id: o.tx.id, day: 0, tx: o.tx, overdueMonth: o.tx.monthKey }
+          : {
+              kind: 'bill' as const,
+              id: `${o.bill.id}:${o.monthKey}`,
+              day: 0,
+              bill: o.bill,
+              overdueMonth: o.monthKey,
+            }
+      )
+    : [];
+
   const upcomingItems: UnifiedMandatoryItem[] = [
+    ...overdueUnified,
     ...pendingMandatoryTxs.map((tx) => ({
       kind: 'tx' as const,
       id: tx.id,
@@ -180,7 +200,7 @@ export function HomeView({
     const ok =
       item.kind === 'tx'
         ? await onAdjustPendingTx(item.tx.id, amount, markAsPaid)
-        : await onAdjustRecurringBillMonth(item.bill, amount, markAsPaid);
+        : await onAdjustRecurringBillMonth(item.bill, amount, markAsPaid, item.overdueMonth);
     if (ok) {
       setAdjustingItemId(null);
     }
@@ -485,8 +505,8 @@ export function HomeView({
         ) : (
           <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
             {upcomingItems.map((item) => {
-              const isOverdue = isCurrentMonth && item.day < todayDay;
-              const isBusy = busyPayIds.has(item.id);
+              const isOverdue = Boolean(item.overdueMonth) || (isCurrentMonth && item.day < todayDay);
+              const isBusy = busyPayIds.has(item.kind === 'bill' ? item.bill.id : item.id);
               const isAdjusting = adjustingItemId === item.id;
               const title = item.kind === 'tx' ? item.tx.title : item.bill.title;
               const amount = item.kind === 'tx' ? item.tx.amount : item.bill.amount;
@@ -509,7 +529,7 @@ export function HomeView({
                         onClick={() =>
                           item.kind === 'tx'
                             ? onTogglePaid(item.tx.id)
-                            : onPayRecurringBill(item.bill)
+                            : onPayRecurringBill(item.bill, item.overdueMonth)
                         }
                         className="group -ml-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-surface-elevated disabled:opacity-50"
                         aria-label={`Marcar ${title} como pago`}
@@ -527,7 +547,11 @@ export function HomeView({
                             }`}
                           />
                           <span className={isOverdue ? 'font-semibold text-coral' : ''}>
-                            {isOverdue ? `Venceu dia ${dayStr}` : `Dia ${dayStr}`}
+                            {item.overdueMonth
+                              ? `Atrasada • ${dayStr}/${item.overdueMonth.slice(5, 7)}`
+                              : isOverdue
+                                ? `Venceu dia ${dayStr}`
+                                : `Dia ${dayStr}`}
                           </span>
                           {isCardEstimate ? (
                             <span className="truncate font-medium text-amber-bill">

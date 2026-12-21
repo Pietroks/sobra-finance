@@ -81,6 +81,7 @@ model Investment {
   isTaxFree      Boolean  @default(false)
   liquidity      String // "imediata_d0" | "d1" | "curto_6m" | "medio_12m" | "longo"
   startDate      String
+  appliedAt      String? // data média ponderada das aplicações (define a faixa do IR)
   maturityDate   String?
   targetAmount   Float?
   monthlyGoal    Float?

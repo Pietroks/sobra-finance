@@ -71,7 +71,8 @@ export interface InvestmentItem {
   cdiPercentage?: number; // e.g. 102
   isTaxFree: boolean;
   liquidity: LiquidityTier;
-  startDate: string; // YYYY-MM-DD
+  startDate: string; // YYYY-MM-DD — data do último saldo conferido (base do rendimento estimado)
+  appliedAt?: string | null; // YYYY-MM-DD — data média das aplicações (faixa do IR)
   maturityDate?: string; // YYYY-MM-DD
   targetAmount?: number | null; // Meta do cofrinho (ex: TV R$ 3.000)
   monthlyGoal?: number | null; // Quanto pretende guardar por mês (opcional)

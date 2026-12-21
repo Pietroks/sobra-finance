@@ -321,33 +321,114 @@ export function parseCdiPercentage(
   return 100;
 }
 
+// ---- Dias úteis (o CDI rende só em dia útil: fator diário = (1 + CDI)^(1/252)) ----
+function easterSunday(year: number): Date {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+const holidayCache = new Map<number, Set<string>>();
+
+// Feriados nacionais que fecham o mercado (calendário ANBIMA)
+export function nationalHolidays(year: number): Set<string> {
+  const cached = holidayCache.get(year);
+  if (cached) return cached;
+  const fixed = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'];
+  const set = new Set(fixed.map((md) => `${year}-${md}`));
+  const easter = easterSunday(year).getTime();
+  const day = 24 * 60 * 60 * 1000;
+  for (const offset of [-48, -47, -2, 60]) {
+    // Carnaval (seg e ter), Sexta-feira Santa, Corpus Christi
+    set.add(new Date(easter + offset * day).toISOString().slice(0, 10));
+  }
+  holidayCache.set(year, set);
+  return set;
+}
+
+export function isBusinessDay(iso: string): boolean {
+  const d = new Date(`${iso}T12:00:00Z`);
+  const wd = d.getUTCDay();
+  if (wd === 0 || wd === 6) return false;
+  return !nationalHolidays(d.getUTCFullYear()).has(iso);
+}
+
+/** Dias úteis em [start, end): o rendimento de cada dia útil aparece no dia seguinte. */
+export function businessDaysBetween(startIso: string, endIso: string): number {
+  if (endIso <= startIso) return 0;
+  let count = 0;
+  const day = 24 * 60 * 60 * 1000;
+  let t = new Date(`${startIso}T12:00:00Z`).getTime();
+  const end = new Date(`${endIso}T12:00:00Z`).getTime();
+  let guard = 0;
+  while (t < end && guard < 4000) {
+    if (isBusinessDay(new Date(t).toISOString().slice(0, 10))) count += 1;
+    t += day;
+    guard += 1;
+  }
+  return count;
+}
+
+function localTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function calendarDaysBetween(startIso: string, endIso: string): number {
+  const ms =
+    new Date(`${endIso}T12:00:00Z`).getTime() - new Date(`${startIso}T12:00:00Z`).getTime();
+  return Math.max(0, Math.round(ms / (24 * 60 * 60 * 1000)));
+}
+
+/**
+ * Valor líquido estimado hoje = último saldo líquido conferido com o banco (currentValue, em startDate)
+ * + rendimento bruto dos dias úteis desde então, descontado o IR pela idade média das aplicações
+ * (appliedAt) e o IOF se a aplicação tiver menos de 30 dias.
+ */
 export function estimatePortfolioYield(
   inv: InvestmentItem,
   rates: MarketRates
 ): PortfolioYieldEstimate {
   const cdiPercent = parseCdiPercentage(inv);
-  const isTaxFreeEffective = inv.isTaxFree || inv.type === 'poupanca';
-  const annualGrossRate =
-    inv.type === 'poupanca'
-      ? poupancaAnnualRate(rates.selic) / 100
-      : (rates.cdi * ((cdiPercent ?? 100) / 100)) / 100;
+  const isPoupanca = inv.type === 'poupanca';
+  const isTaxFreeEffective = inv.isTaxFree || isPoupanca;
+  const annualGrossRate = isPoupanca
+    ? poupancaAnnualRate(rates.selic) / 100
+    : (rates.cdi * ((cdiPercent ?? 100) / 100)) / 100;
 
-  let daysElapsed = 0;
-  if (inv.startDate && /^\d{4}-\d{2}-\d{2}$/.test(inv.startDate)) {
-    const startMs = new Date(`${inv.startDate}T00:00:00`).getTime();
-    const now = new Date();
-    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    if (Number.isFinite(startMs) && todayMs > startMs) {
-      daysElapsed = Math.floor((todayMs - startMs) / (1000 * 60 * 60 * 24));
-    }
-  }
+  const today = localTodayIso();
+  const hasStart = Boolean(inv.startDate && /^\d{4}-\d{2}-\d{2}$/.test(inv.startDate));
+  const daysElapsed = hasStart ? calendarDaysBetween(inv.startDate, today) : 0;
+  const busDays = hasStart ? businessDaysBetween(inv.startDate, today) : 0;
+  const appliedIso =
+    inv.appliedAt && /^\d{4}-\d{2}-\d{2}$/.test(inv.appliedAt) ? inv.appliedAt : inv.startDate;
+  const ageDays = appliedIso ? calendarDaysBetween(appliedIso, today) : daysElapsed;
 
   let accruedNet = 0;
-  if (daysElapsed > 0 && inv.currentValue > 0 && annualGrossRate > 0) {
-    const grossAccrued = inv.currentValue * (Math.pow(1 + annualGrossRate, daysElapsed / 365) - 1);
-    const iof = !isTaxFreeEffective && daysElapsed < 30 ? grossAccrued * getIofRateByDays(daysElapsed) : 0;
+  if (inv.currentValue > 0 && annualGrossRate > 0) {
+    // Poupança rende por mês corrido; o resto por dia útil
+    const grossAccrued = isPoupanca
+      ? inv.currentValue * (Math.pow(1 + annualGrossRate, daysElapsed / 365) - 1)
+      : inv.currentValue * (Math.pow(1 + annualGrossRate, busDays / 252) - 1);
+    const iof =
+      !isTaxFreeEffective && ageDays < 30 ? grossAccrued * getIofRateByDays(ageDays) : 0;
     const afterIof = Math.max(grossAccrued - iof, 0);
-    const ir = !isTaxFreeEffective ? afterIof * getIrRateByDays(daysElapsed) : 0;
+    const ir = !isTaxFreeEffective ? afterIof * getIrRateByDays(Math.max(ageDays, 1)) : 0;
     accruedNet = Number(Math.max(afterIof - ir, 0).toFixed(2));
   }
 
@@ -356,8 +437,10 @@ export function estimatePortfolioYield(
 
   let estimatedMonthlyNet = 0;
   if (estimatedCurrentValue > 0 && annualGrossRate > 0) {
-    const grossMonth = estimatedCurrentValue * (Math.pow(1 + annualGrossRate, 30 / 365) - 1);
-    const irRateMonth = isTaxFreeEffective ? 0 : getIrRateByDays(Math.max(daysElapsed + 30, 30));
+    const grossMonth = isPoupanca
+      ? estimatedCurrentValue * (Math.pow(1 + annualGrossRate, 1 / 12) - 1)
+      : estimatedCurrentValue * (Math.pow(1 + annualGrossRate, 21 / 252) - 1);
+    const irRateMonth = isTaxFreeEffective ? 0 : getIrRateByDays(Math.max(ageDays + 30, 30));
     estimatedMonthlyNet = Number(Math.max(grossMonth * (1 - irRateMonth), 0).toFixed(2));
   }
 

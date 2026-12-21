@@ -27,6 +27,7 @@ export interface MonthlySummary {
   variablePending: number;
   variableTotal: number;
   transfersNet: number; // resgates − aportes já feitos no mês (movimenta a conta, não é gasto/renda)
+  overdueTotal: number; // obrigatórias atrasadas de meses anteriores (só no mês atual)
   totalExpensesMonth: number;
   currentCashBalance: number; // Saldo atual estimado em conta
   availableAfterMandatory: number; // Livre após pagar tudo que é obrigatório
@@ -56,7 +57,48 @@ export function getOpeningBalance(state: FinanceState, monthKey: string): number
   return Number((state.initialBalance + net).toFixed(2));
 }
 
-export function computeMonthlySummary(state: FinanceState, monthKey: string): MonthlySummary {
+export type OverdueItem =
+  | { kind: 'tx'; tx: Transaction }
+  | { kind: 'bill'; bill: RecurringBill; monthKey: string };
+
+/**
+ * Obrigatórias de meses anteriores (desde balanceMonth, no máximo 12 meses atrás) que ainda
+ * não foram pagas. Sem isso, uma conta esquecida "sumiria" na virada do mês.
+ */
+export function getOverdueMandatory(state: FinanceState, currentMonthKey: string): OverdueItem[] {
+  const anchor = state.balanceMonth;
+  if (!anchor || anchor >= currentMonthKey) return [];
+  const items: OverdueItem[] = [];
+  let m = shiftMonth(currentMonthKey, -1);
+  let steps = 0;
+  while (m >= anchor && steps < 12) {
+    const monthTxs = state.transactions.filter((t) => t.monthKey === m);
+    for (const t of monthTxs) {
+      if (t.kind === 'expense' && t.isMandatory && !t.isPaid && t.category !== 'investimento') {
+        items.push({ kind: 'tx', tx: t });
+      }
+    }
+    const materialized = new Set(monthTxs.map((t) => t.recurringRuleId).filter(Boolean));
+    for (const b of state.recurringBills) {
+      if (b.kind === 'expense' && b.isMandatory && isBillActiveForMonth(b, m) && !materialized.has(b.id)) {
+        items.push({ kind: 'bill', bill: b, monthKey: m });
+      }
+    }
+    m = shiftMonth(m, -1);
+    steps += 1;
+  }
+  return items;
+}
+
+export function overdueItemAmount(item: OverdueItem): number {
+  return item.kind === 'tx' ? item.tx.amount : item.bill.amount;
+}
+
+export function computeMonthlySummary(
+  state: FinanceState,
+  monthKey: string,
+  includeOverdue = false
+): MonthlySummary {
   const monthTxs = getMonthTransactions(state, monthKey);
 
   let incomeReceived = 0;
@@ -102,6 +144,16 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
     }
   }
 
+  // No mês atual, contas atrasadas de meses anteriores também "faltam pagar"
+  const overdueTotal = includeOverdue
+    ? Number(
+        getOverdueMandatory(state, monthKey)
+          .reduce((s, i) => s + overdueItemAmount(i), 0)
+          .toFixed(2)
+      )
+    : 0;
+  mandatoryPending += overdueTotal;
+
   const mandatoryTotal = mandatoryPaid + mandatoryPending;
   const variableTotal = variablePaid + variablePending;
   const totalExpensesMonth = mandatoryTotal + variableTotal;
@@ -139,6 +191,7 @@ export function computeMonthlySummary(state: FinanceState, monthKey: string): Mo
     variablePending,
     variableTotal,
     transfersNet,
+    overdueTotal,
     totalExpensesMonth,
     currentCashBalance,
     availableAfterMandatory,
@@ -165,7 +218,7 @@ export function computeFutureProjection(
 ): FutureMonthProjection | null {
   if (targetMonthKey <= currentMonthKey) return null;
 
-  const currentSummary = computeMonthlySummary(state, currentMonthKey);
+  const currentSummary = computeMonthlySummary(state, currentMonthKey, true);
   let carryBalance = currentSummary.projectedEndOfMonth;
 
   let cursor = shiftMonth(currentMonthKey, 1);
