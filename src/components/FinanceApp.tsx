@@ -21,6 +21,15 @@ import {
   isBillActiveForMonth,
 } from '../lib/financeMath';
 import { fetchMarketRates } from '../lib/bcbRates';
+import { estimatePortfolioYield } from '../lib/investmentResearch';
+import {
+  computeFinancialHealth,
+  futureInstallmentDebt,
+  isCardCollateral,
+  isGoalInvestment,
+  mainReserveInvestment,
+  weightedAppliedAt,
+} from '../lib/health';
 import { MonthSelector } from './MonthSelector';
 import { HomeView } from './HomeView';
 import { AuthScreen } from './AuthScreen';
@@ -205,20 +214,47 @@ export function FinanceApp() {
 
   // Base do plano de investimentos: média dos próximos 6 meses (o mês atual pode estar quase todo pago)
   const planBaseline = useMemo(() => {
-    if (!state) return { mandatory: 0, surplus: 0 };
+    if (!state) return { mandatory: 0, surplus: 0, income: 0 };
     const current = getMonthKey();
     let mandatorySum = 0;
     const surpluses: number[] = [];
+    const incomes: number[] = [];
     for (let i = 1; i <= 6; i += 1) {
       const s = computeMonthlySummary(state, shiftMonth(current, i));
       mandatorySum += s.mandatoryTotal;
       const income = s.incomeReceived + s.incomePending;
-      if (income > 0) surpluses.push(income - s.mandatoryTotal);
+      if (income > 0) {
+        surpluses.push(income - s.mandatoryTotal);
+        incomes.push(income);
+      }
     }
-    const surplus =
-      surpluses.length > 0 ? surpluses.reduce((a, b) => a + b, 0) / surpluses.length : 0;
-    return { mandatory: Number((mandatorySum / 6).toFixed(2)), surplus: Number(surplus.toFixed(2)) };
+    const avg = (arr: number[]) => (arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
+    return {
+      mandatory: Number((mandatorySum / 6).toFixed(2)),
+      surplus: Number(avg(surpluses).toFixed(2)),
+      income: Number(avg(incomes).toFixed(2)),
+    };
   }, [state]);
+
+  // Índice de saúde financeira (usa os valores estimados de hoje dos investimentos)
+  const health = useMemo(() => {
+    if (!state || !currentMonthSummary) return null;
+    const liquidReserve = state.investments
+      .filter(
+        (i) =>
+          !isGoalInvestment(i) &&
+          !isCardCollateral(i) &&
+          (i.liquidity === 'imediata_d0' || i.liquidity === 'd1')
+      )
+      .reduce((s, i) => s + estimatePortfolioYield(i, rates).estimatedCurrentValue, 0);
+    return computeFinancialHealth({
+      liquidReserve,
+      typicalMandatory: planBaseline.mandatory || currentMonthSummary.mandatoryTotal,
+      typicalIncome: planBaseline.income,
+      typicalSurplus: planBaseline.surplus,
+      debtTotal: futureInstallmentDebt(state, getMonthKey()) + currentMonthSummary.overdueTotal,
+    });
+  }, [state, rates, planBaseline, currentMonthSummary]);
 
   const existingRuleIdsInMonth = useMemo(() => {
     return new Set(
@@ -726,7 +762,7 @@ export function FinanceApp() {
       title: `Cofrinho: ${inv.name}`,
       amount,
       kind: 'expense',
-      category: 'outros',
+      category: 'investimento', // transferência para o cofrinho: não é gasto livre
       date: txDate,
       monthKey,
       frequency: 'monthly',
@@ -736,7 +772,7 @@ export function FinanceApp() {
       source: 'manual',
     };
     const prevInvested = inv.amountInvested;
-    const prevCurrent = inv.currentValue;
+    const prevCurrent = estimatePortfolioYield(inv, rates).estimatedCurrentValue;
     const nextInvested = Number((prevInvested + amount).toFixed(2));
     const nextCurrent = Number((prevCurrent + amount).toFixed(2));
 
@@ -754,6 +790,8 @@ export function FinanceApp() {
       const invOk = await handleUpdateInvestment(inv.id, {
         amountInvested: nextInvested,
         currentValue: nextCurrent,
+        startDate: today,
+        appliedAt: weightedAppliedAt(inv.appliedAt || inv.startDate || today, prevCurrent, amount, today),
       });
       if (!invOk) {
         await fetch(`/api/transactions/${createdTx.id}`, { method: 'DELETE' }).catch(() => {});
@@ -789,6 +827,28 @@ export function FinanceApp() {
         return next;
       });
     }
+  }
+
+  // Pague-se primeiro / dinheiro extra: aporta na reserva principal e registra a saída da conta
+  async function handleSaveToReserve(amount: number): Promise<boolean> {
+    if (!state || !Number.isFinite(amount) || amount <= 0) return false;
+    const inv = mainReserveInvestment(state.investments);
+    if (!inv) {
+      notifyError('Cadastre o investimento da sua reserva na Carteira primeiro.');
+      return false;
+    }
+    const today = getTodayISO();
+    const est = estimatePortfolioYield(inv, rates).estimatedCurrentValue;
+    const ok = await handleUpdateInvestment(inv.id, {
+      amountInvested: Number((inv.amountInvested + amount).toFixed(2)),
+      currentValue: Number((est + amount).toFixed(2)),
+      startDate: today,
+      appliedAt: weightedAppliedAt(inv.appliedAt || inv.startDate || today, est, amount, today),
+    });
+    if (!ok) return false;
+    const txId = await recordInvestmentMovement(-amount, inv.name);
+    if (txId) notifyInfo(`${formatBRL(amount)} guardados em ${inv.name}`);
+    return Boolean(txId);
   }
 
   async function handleAddInvestment(item: InvestmentItem): Promise<boolean> {
@@ -1022,6 +1082,8 @@ export function FinanceApp() {
         {activeTab === 'home' && (
           <HomeView
             state={state}
+            health={health}
+            onSaveToReserve={handleSaveToReserve}
             summary={summary}
             futureProjection={futureProjection}
             monthTransactions={monthTransactions}

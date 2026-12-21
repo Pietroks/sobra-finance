@@ -25,6 +25,8 @@ import {
   numberToCurrencyMask,
   parseBRLInput,
 } from '../lib/format';
+import { weightedAppliedAt } from '../lib/health';
+import { AnnualBoxes } from './AnnualBoxes';
 import {
   buildPersonalizedPlan,
   estimatePortfolioYield,
@@ -356,13 +358,7 @@ export function InvestmentsView({
     if (editInvMode === 'deposit') {
       // Data média ponderada das aplicações: o dinheiro novo começa na faixa de IR de 22,5%
       const today = getTodayISO();
-      const prevApplied = inv.appliedAt || inv.startDate || today;
-      const dayMs = 24 * 60 * 60 * 1000;
-      const prevMs = new Date(`${prevApplied}T12:00:00Z`).getTime();
-      const todayMs = new Date(`${today}T12:00:00Z`).getTime();
-      const weightedMs =
-        estVal + val > 0 ? prevMs + ((todayMs - prevMs) * val) / (estVal + val) : todayMs;
-      const appliedAt = new Date(Math.round(weightedMs / dayMs) * dayMs).toISOString().slice(0, 10);
+      const appliedAt = weightedAppliedAt(inv.appliedAt || inv.startDate || today, estVal, val, today);
       patch = {
         amountInvested: Number((inv.amountInvested + val).toFixed(2)),
         currentValue: Number((estVal + val).toFixed(2)),
@@ -590,6 +586,13 @@ export function InvestmentsView({
               })}
             </div>
           </div>
+
+          <AnnualBoxes
+            investments={investments}
+            hideValues={hideValues}
+            estimatedValue={(inv) => yieldMap.get(inv.id)?.estimatedCurrentValue ?? inv.currentValue}
+            onAddInvestment={onAddInvestment}
+          />
 
           <div className="space-y-2.5">
             <h3 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">

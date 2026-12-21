@@ -1,6 +1,20 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { addDays, buildDuePayload, getDueItems, sendPushToUser, todayInBrazil } from '@/lib/push';
+import { computeMonthClosing } from '@/lib/health';
+import { formatMonthLabel, shiftMonth } from '@/lib/format';
+import type { Transaction } from '@/types/finance';
+
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+async function once(userId: string, kind: string, date: string): Promise<boolean> {
+  try {
+    await prisma.notificationLog.create({ data: { userId, kind, date } });
+    return true;
+  } catch {
+    return false; // já enviado
+  }
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +56,47 @@ export async function GET(request: Request) {
       }
       const delivered = await sendPushToUser(user.id, buildDuePayload(items, check.kind));
       if (delivered > 0) sent += 1;
+    }
+  }
+
+  // Pague-se primeiro (dia do salário) e fechamento do mês (dia 1)
+  const day = Number(today.slice(8, 10));
+  const monthKey = today.slice(0, 7);
+  for (const user of users) {
+    const bills = await prisma.recurringBill.findMany({
+      where: { userId: user.id, active: true, kind: 'income' },
+    });
+    const payday = bills.some(
+      (b) =>
+        Math.min(b.dayOfMonth, 28) === day &&
+        (!b.startMonth || monthKey >= b.startMonth) &&
+        (!b.endMonth || monthKey <= b.endMonth)
+    );
+    if (payday && (await once(user.id, 'payday', today))) {
+      const ok = await sendPushToUser(user.id, {
+        title: 'Dia de salário: pague-se primeiro',
+        body: 'Antes de gastar, separe a parte da reserva e dos cofrinhos. Toque para guardar no Sobra.',
+        url: '/',
+        tag: 'payday',
+      });
+      if (ok > 0) sent += 1;
+    }
+
+    if (day === 1) {
+      const prev = shiftMonth(monthKey, -1);
+      const txs = (await prisma.transaction.findMany({
+        where: { userId: user.id, monthKey: prev },
+      })) as unknown as Transaction[];
+      const c = computeMonthClosing(txs, prev);
+      if ((c.income > 0 || c.spent > 0) && (await once(user.id, 'closing', prev))) {
+        const ok = await sendPushToUser(user.id, {
+          title: `Fechamento de ${formatMonthLabel(prev)}`,
+          body: `Entrou ${brl.format(c.income)}, gastou ${brl.format(c.spent)} e guardou ${brl.format(c.saved)}.`,
+          url: '/',
+          tag: 'closing',
+        });
+        if (ok > 0) sent += 1;
+      }
     }
   }
 

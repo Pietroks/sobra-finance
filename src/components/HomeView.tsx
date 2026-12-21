@@ -9,6 +9,8 @@ import {
   MonthlySummary,
   OverdueItem,
 } from '../lib/financeMath';
+import { FinancialHealth } from '../lib/health';
+import { HomeInsights } from './HomeInsights';
 import {
   formatBRL,
   formatCurrencyMask,
@@ -20,6 +22,8 @@ import {
 
 interface HomeViewProps {
   state: FinanceState;
+  health: FinancialHealth | null;
+  onSaveToReserve: (amount: number) => Promise<boolean>;
   summary: MonthlySummary;
   futureProjection: FutureMonthProjection | null;
   monthTransactions: Transaction[];
@@ -53,6 +57,8 @@ type UnifiedMandatoryItem =
 
 export function HomeView({
   state,
+  health,
+  onSaveToReserve,
   summary,
   futureProjection,
   monthTransactions,
@@ -443,6 +449,16 @@ export function HomeView({
           </button>
         )}
       </section>
+
+      {isCurrentMonth && (
+        <HomeInsights
+          state={state}
+          summary={summary}
+          health={health}
+          hideValues={hideValues}
+          onSaveToReserve={onSaveToReserve}
+        />
+      )}
 
       {/* PRÓXIMAS OBRIGATÓRIAS */}
       <section>

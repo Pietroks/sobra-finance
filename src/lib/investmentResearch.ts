@@ -155,24 +155,27 @@ export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
   },
   {
     id: 'lci_lca_90',
-    name: 'LCI / LCA Pós-fixada 90% CDI (Isenta IR)',
+    name: 'LCI / LCA Pós-fixada 90% CDI (IR 5%)',
     institution: 'Bancos médios / corretoras',
     category: 'curto_prazo_6m',
     liquidity: 'curto_6m',
     lockupDays: 180,
     cdiPercent: 90,
-    isTaxFree: true,
+    isTaxFree: false,
+    fixedIrRate: 0.05, // Lei 15.588/2026: 5% de IR para LCI/LCA emitidas a partir de 01/01/2027
+    exemptIof: true,
     fgcCovered: true,
     minInvestment: 500,
     riskLevel: 'baixo',
-    highlight: '0% de Imposto de Renda — vence CDBs após 6 meses',
+    highlight: 'IR fixo de só 5% — ainda vence CDBs de liquidez diária após 6 meses',
     pros: [
-      'Totalmente isento de Imposto de Renda e IOF para Pessoa Física',
-      '90% CDI isento equivale a ~112,5% CDI em CDB no prazo de 6–12 meses',
+      'IR fixo de 5% (Lei 15.588/2026, para títulos emitidos a partir de 2027) e sem IOF',
+      '90% CDI com 5% de IR equivale a ~107% CDI em CDB no prazo de 6–12 meses',
       'Garantia do FGC até R$ 250 mil',
     ],
     cons: [
       'Prazo mínimo de 6 meses por regra do CMN (dinheiro fica travado nesse período)',
+      'Títulos emitidos até 31/12/2026 seguem isentos de IR até o vencimento',
       'No C6, as LCIs exigem mais (mínimo de R$ 5 mil e 1 a 3 anos); compare em outros bancos',
       'NÃO serve para reserva de emergência imediata',
     ],
@@ -495,6 +498,10 @@ export function buildPersonalizedPlan(
     .filter((i) => i.liquidity === 'curto_6m' || i.liquidity === 'medio_12m')
     .reduce((sum, i) => sum + i.currentValue, 0);
 
+  const longTermTotal = reserveInvestments
+    .filter((i) => i.liquidity === 'longo')
+    .reduce((sum, i) => sum + i.currentValue, 0);
+
   const c6QuickCashTarget = Math.max(Math.round(baseMandatory), 1000);
   const reserveReached = currentLiquidReserve >= emergencyTarget;
   const excessLiquid = Math.max(0, currentLiquidReserve - emergencyTarget);
@@ -534,7 +541,7 @@ export function buildPersonalizedPlan(
     {
       step: 3,
       title: 'Turbine o que sobra (dinheiro que pode esperar 6+ meses)',
-      subtitle: 'LCI / LCA ~90% CDI — Isento de IR (carência mínima 6m)',
+      subtitle: 'LCI / LCA ~90% CDI — IR de 5% (prazo mínimo 6m)',
       suggestedOptionId: 'lci_lca_90',
       targetAmount: step3Target,
       currentProgress: shortTermTotal,
@@ -544,6 +551,24 @@ export function buildPersonalizedPlan(
         : excessLiquid >= 500
           ? `Você tem ${brl(excessLiquid)} acima da reserva em liquidez diária, que pode ir para LCI/LCA se não for precisar dele por 6 meses.`
           : 'Reserva completa: a partir de agora, o que sobrar por mês pode ir para LCI/LCA se puder esperar 6 meses.',
+    },
+    {
+      step: 4,
+      title: 'Longo prazo: aposentadoria e futuro da família',
+      subtitle: 'Tesouro IPCA+ (inflação + juro real) — levar até o vencimento',
+      suggestedOptionId: 'tesouro_ipca',
+      targetAmount: Math.round(baseMandatory * 12),
+      currentProgress: Number(longTermTotal.toFixed(2)),
+      status:
+        reserveReached && shortTermTotal >= step3Target
+          ? longTermTotal >= baseMandatory * 12
+            ? 'concluido'
+            : 'prioridade'
+          : 'em_andamento',
+      rationale:
+        reserveReached && shortTermTotal >= step3Target
+          ? 'Dinheiro para daqui a 5+ anos. O Tesouro IPCA+ protege da inflação, mas o preço oscila: vender antes do vencimento pode dar prejuízo.'
+          : 'Só depois dos passos 2 e 3. Meta inicial: 1 ano de contas investido para o longo prazo.',
     },
   ];
 
