@@ -520,7 +520,8 @@ export function buildPersonalizedPlan(
       subtitle: 'CDB Liquidez Diária (≥100% CDI) ou Tesouro Selic',
       suggestedOptionId: 'cdb_c6_1015',
       targetAmount: emergencyTarget,
-      currentProgress: Math.min(currentLiquidReserve, emergencyTarget),
+      // Mostra o valor real da reserva (a barra já para em 100% na tela)
+      currentProgress: Number(currentLiquidReserve.toFixed(2)),
       status: reserveReached
         ? 'concluido'
         : currentLiquidReserve >= c6QuickCashTarget
