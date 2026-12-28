@@ -7,15 +7,17 @@
     "postinstall": "prisma generate",
     "build": "node scripts/vercel-build.mjs",
     "start": "next start -H 0.0.0.0",
-    "db:push": "prisma db push",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "prisma migrate dev"
   },
   "dependencies": {
     "@prisma/client": "^6.5.0",
     "bcryptjs": "^2.4.3",
     "jose": "^6.0.10",
     "lucide-react": "^0.475.0",
-    "next": "^15.2.4",
+    "next": "^15.5.31",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "web-push": "^3.6.7"
@@ -29,6 +31,16 @@
     "@types/web-push": "^3.6.4",
     "prisma": "^6.5.0",
     "tailwindcss": "^4.0.9",
-    "typescript": "^5.8.2"
+    "typescript": "^5.8.2",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    },
+    "@prisma/config": {
+      "effect": "^3.22.1",
+      "deepmerge-ts": "^8.0.0"
+    }
   }
 }

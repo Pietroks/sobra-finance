@@ -4,7 +4,6 @@ const FALLBACK = {
   selic: 13.75,
   cdi: 13.65,
   ipca12m: 4.5,
-  updatedAt: new Date().toISOString(),
   source: 'fallback' as const,
 };
 
@@ -16,7 +15,8 @@ function parsePtNumber(raw: string): number {
 async function fetchSeriesLast(code: number, count = 1) {
   const res = await fetch(
     `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados/ultimos/${count}?formato=json`,
-    { next: { revalidate: 21600 } }
+    // Se o Banco Central não responder em 5s, segue com as taxas de referência
+    { next: { revalidate: 21600 }, signal: AbortSignal.timeout(5000) }
   );
   if (!res.ok) throw new Error('BCB request failed');
   return (await res.json()) as Array<{ data: string; valor: string }>;
@@ -47,6 +47,6 @@ export async function GET() {
       source: 'bcb_live',
     });
   } catch {
-    return NextResponse.json(FALLBACK);
+    return NextResponse.json({ ...FALLBACK, updatedAt: new Date().toISOString() });
   }
 }

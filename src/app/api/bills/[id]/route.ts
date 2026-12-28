@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
+import { dueDateISO } from '@/lib/format';
 import { prisma } from '@/lib/prisma';
 
 export async function PATCH(
@@ -55,7 +56,6 @@ export async function PATCH(
     },
   });
 
-  const dayPadded = String(Math.min(updated.dayOfMonth, 28)).padStart(2, '0');
   const dayChanged =
     typeof body.dayOfMonth === 'number' && Number.isFinite(body.dayOfMonth);
 
@@ -73,7 +73,7 @@ export async function PATCH(
           title: updated.title,
           amount: updated.amount,
           category: updated.category,
-          ...(dayChanged ? { date: `${tx.monthKey}-${dayPadded}` } : {}),
+          ...(dayChanged ? { date: dueDateISO(updated.dayOfMonth, tx.monthKey) } : {}),
         },
       });
     }

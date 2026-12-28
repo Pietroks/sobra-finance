@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isUniqueViolation } from '@/lib/apiInput';
 import { getSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
@@ -21,7 +22,7 @@ export async function PATCH(
     return NextResponse.json({ error: 'Lançamento não encontrado' }, { status: 404 });
   }
 
-  const updated = await prisma.transaction.update({
+  const update = prisma.transaction.update({
     where: { id },
     data: {
       ...(typeof body.isPaid === 'boolean' ? { isPaid: body.isPaid } : {}),
@@ -37,7 +38,17 @@ export async function PATCH(
     },
   });
 
-  return NextResponse.json(updated);
+  try {
+    return NextResponse.json(await update);
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return NextResponse.json(
+        { error: 'Esta conta já tem um lançamento nesse mês.', code: 'already_exists' },
+        { status: 409 }
+      );
+    }
+    throw error;
+  }
 }
 
 export async function DELETE(

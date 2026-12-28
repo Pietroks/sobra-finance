@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getSession, hashPassword, verifyPassword } from '@/lib/auth';
+import { getSession, hashPassword, setSessionCookie, verifyPassword } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { clearFailures, getLockMinutes, registerFailure } from '@/lib/throttle';
 
 export async function POST(request: Request) {
   try {
@@ -23,6 +24,15 @@ export async function POST(request: Request) {
       );
     }
 
+    const throttleKey = `password:${session.userId}`;
+    const lockMinutes = await getLockMinutes(throttleKey);
+    if (lockMinutes > 0) {
+      return NextResponse.json(
+        { error: `Muitas tentativas erradas. Tente de novo em ${lockMinutes} min.` },
+        { status: 429 }
+      );
+    }
+
     const user = await prisma.user.findUnique({
       where: { id: session.userId },
       select: { id: true, passwordHash: true },
@@ -33,14 +43,19 @@ export async function POST(request: Request) {
 
     const valid = await verifyPassword(currentPassword, user.passwordHash);
     if (!valid) {
+      await registerFailure(throttleKey);
       return NextResponse.json({ error: 'Senha atual incorreta.' }, { status: 400 });
     }
 
     const passwordHash = await hashPassword(newPassword);
-    await prisma.user.update({
+    await clearFailures(throttleKey);
+    const updated = await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash },
+      data: { passwordHash, sessionVersion: { increment: 1 } },
+      select: { sessionVersion: true },
     });
+    // Os outros aparelhos saem da conta; este continua conectado
+    await setSessionCookie({ ...session, sessionVersion: updated.sessionVersion });
 
     return NextResponse.json({ ok: true });
   } catch (error) {

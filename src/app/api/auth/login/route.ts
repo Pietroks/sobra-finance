@@ -30,7 +30,12 @@ export async function POST(request: Request) {
     }
     await clearFailures(throttleKey);
 
-    await setSessionCookie({ userId: user.id, email: user.email, name: user.name });
+    await setSessionCookie({
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      sessionVersion: user.sessionVersion,
+    });
 
     return NextResponse.json({
       user: {

@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, Search, Trash2, Upload } from 'lucide-react';
 import { RecurringBill, Transaction } from '../types/finance';
-import { CATEGORY_META, formatBRL, formatShortDate } from '../lib/format';
-import { parseC6Csv } from '../lib/csvC6';
+import { CATEGORY_META, dueDateISO, formatBRL, formatShortDate } from '../lib/format';
+import { CsvParseResult, decodeCsv, parseBankCsv } from '../lib/csvC6';
+import { ImportPreview } from './ImportPreview';
 
 export type TransactionFilterMode = 'all' | 'mandatory' | 'variable' | 'income';
 
 interface TransactionsViewProps {
   transactions: Transaction[];
+  allTransactions: Transaction[]; // todos os meses: o CSV pode trazer lançamentos já cadastrados
+  hasCardBill: boolean;
   unmaterializedBills: RecurringBill[];
   monthKey: string;
   initialFilter?: TransactionFilterMode;
@@ -19,7 +22,7 @@ interface TransactionsViewProps {
   onManageBills: () => void;
   onEdit: (tx: Transaction) => void;
   onDelete: (txId: string) => void;
-  onImportTransactions: (txs: Transaction[]) => Promise<{ added: number; skipped: number } | null>;
+  onImportTransactions: (txs: Transaction[]) => Promise<boolean>;
 }
 
 type UnifiedMovementItem =
@@ -28,6 +31,8 @@ type UnifiedMovementItem =
 
 export function TransactionsView({
   transactions,
+  allTransactions,
+  hasCardBill,
   unmaterializedBills,
   monthKey,
   initialFilter = 'all',
@@ -46,6 +51,7 @@ export function TransactionsView({
     text: string;
     isError: boolean;
   } | null>(null);
+  const [preview, setPreview] = useState<CsvParseResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -62,11 +68,10 @@ export function TransactionsView({
       tx,
     })),
     ...unmaterializedBills.map((bill) => {
-      const dayStr = String(Math.min(bill.dayOfMonth, 28)).padStart(2, '0');
       return {
         itemType: 'bill' as const,
         id: `bill_${bill.id}`,
-        date: `${monthKey}-${dayStr}`,
+        date: dueDateISO(bill.dayOfMonth, monthKey),
         bill,
       };
     }),
@@ -90,42 +95,31 @@ export function TransactionsView({
     return true;
   });
 
-  function handleCsvUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleCsvUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const text = String(reader.result || '');
-      const parsed = parseC6Csv(text);
-      if (parsed.length === 0) {
-        setImportFeedback({
-          text: 'Não encontrei lançamentos válidos no CSV. Exporte o extrato com data, descrição e valor.',
-          isError: true,
-        });
-      } else {
-        const res = await onImportTransactions(parsed);
-        if (!res) {
-          setImportFeedback({
-            text: 'Falha ao importar os lançamentos. Tente novamente.',
-            isError: true,
-          });
-        } else if (res.added === 0 && res.skipped > 0) {
-          setImportFeedback({
-            text: `Todos os ${res.skipped} lançamentos do CSV já estavam cadastrados (nenhum duplicado criado).`,
-            isError: false,
-          });
-        } else {
-          const skipText = res.skipped > 0 ? ` (${res.skipped} duplicados ignorados)` : '';
-          setImportFeedback({
-            text: `${res.added} lançamento${res.added > 1 ? 's' : ''} importado${res.added > 1 ? 's' : ''}${skipText}!`,
-            isError: false,
-          });
-        }
-      }
-      setTimeout(() => setImportFeedback(null), 5000);
-    };
-    reader.readAsText(file, 'UTF-8');
     e.target.value = '';
+    if (!file) return;
+    setImportFeedback(null);
+    const result = parseBankCsv(decodeCsv(await file.arrayBuffer()));
+    if (result.error) {
+      setPreview(null);
+      setImportFeedback({ text: result.error, isError: true });
+      return;
+    }
+    setPreview(result);
+  }
+
+  async function confirmImport(txs: Transaction[]): Promise<boolean> {
+    const ok = await onImportTransactions(txs);
+    if (ok) {
+      setPreview(null);
+      setImportFeedback({
+        text: `${txs.length} ${txs.length === 1 ? 'lançamento importado' : 'lançamentos importados'}!`,
+        isError: false,
+      });
+      setTimeout(() => setImportFeedback(null), 5000);
+    }
+    return ok;
   }
 
   return (
@@ -149,7 +143,7 @@ export function TransactionsView({
           type="file"
           accept=".csv,text/csv"
           aria-label="Importar extrato ou fatura CSV"
-          onChange={handleCsvUpload}
+          onChange={(e) => void handleCsvUpload(e)}
           className="hidden"
         />
         <button
@@ -173,6 +167,17 @@ export function TransactionsView({
         >
           {importFeedback.text}
         </div>
+      )}
+
+      {preview && (
+        <ImportPreview
+          key={preview.transactions[0]?.id}
+          result={preview}
+          existing={allTransactions}
+          hasCardBill={hasCardBill}
+          onCancel={() => setPreview(null)}
+          onConfirm={confirmImport}
+        />
       )}
 
       {/* Filtros: exatamente 4 categorias + toggle "Só pendentes" */}

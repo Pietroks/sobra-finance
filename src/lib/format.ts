@@ -89,6 +89,20 @@ export function shiftMonth(monthKey: string, delta: number): string {
   return getMonthKey(d);
 }
 
+export function daysInMonth(monthKey: string): number {
+  const [y, m] = monthKey.split('-').map(Number);
+  return new Date(Date.UTC(y, m || 1, 0)).getUTCDate();
+}
+
+/** Dia em que a conta vence neste mês: dia 31 vira 30 em abril e 28/29 em fevereiro. */
+export function dueDayInMonth(dayOfMonth: number, monthKey: string): number {
+  return Math.min(Math.max(1, dayOfMonth), daysInMonth(monthKey));
+}
+
+export function dueDateISO(dayOfMonth: number, monthKey: string): string {
+  return `${monthKey}-${String(dueDayInMonth(dayOfMonth, monthKey)).padStart(2, '0')}`;
+}
+
 export function formatShortDate(isoDate: string): string {
   const [y, m, d] = isoDate.split('-');
   if (!y || !m || !d) return isoDate;

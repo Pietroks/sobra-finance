@@ -64,15 +64,22 @@ export async function POST(request: Request) {
 
     await clearFailures(throttleKey);
     const passwordHash = await hashPassword(newPassword);
-    await prisma.user.update({
+    const updated = await prisma.user.update({
       where: { id: user.id },
       data: {
         passwordHash,
+        sessionVersion: { increment: 1 }, // sai de todos os aparelhos
         recoveryCodeHash: null, // Uso único por segurança — o usuário gera uma nova após entrar
       },
+      select: { sessionVersion: true },
     });
 
-    await setSessionCookie({ userId: user.id, email: user.email, name: user.name });
+    await setSessionCookie({
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      sessionVersion: updated.sessionVersion,
+    });
 
     return NextResponse.json({
       ok: true,

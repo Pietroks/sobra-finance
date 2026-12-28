@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getSession } from '@/lib/auth';
+import { clearSessionCookie, getSession, verifyPassword } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { clearFailures, getLockMinutes, registerFailure } from '@/lib/throttle';
 
 export async function PATCH(request: Request) {
   const session = await getSession();
@@ -25,4 +26,43 @@ export async function PATCH(request: Request) {
   });
 
   return NextResponse.json(updated);
+}
+
+/** Exclui a conta e todos os dados do usuário. Exige a senha e não tem volta. */
+export async function DELETE(request: Request) {
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Não autenticado' }, { status: 401 });
+  }
+  const { userId, email } = session;
+  const throttleKey = `password:${userId}`;
+  const lockMinutes = await getLockMinutes(throttleKey);
+  if (lockMinutes > 0) {
+    return NextResponse.json(
+      { error: `Muitas tentativas erradas. Tente de novo em ${lockMinutes} min.` },
+      { status: 429 }
+    );
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { passwordHash: true },
+  });
+  if (!user || !(await verifyPassword(String(body.password || ''), user.passwordHash))) {
+    await registerFailure(throttleKey);
+    return NextResponse.json({ error: 'Senha incorreta.' }, { status: 400 });
+  }
+
+  await clearFailures(throttleKey);
+  await prisma.$transaction([
+    prisma.notificationLog.deleteMany({ where: { userId } }),
+    prisma.authThrottle.deleteMany({
+      where: { key: { in: [`login:${email}`, `reset:${email}`] } },
+    }),
+    // Lançamentos, contas fixas, investimentos e aparelhos são apagados em cascata
+    prisma.user.delete({ where: { id: userId } }),
+  ]);
+  await clearSessionCookie();
+  return NextResponse.json({ ok: true });
 }

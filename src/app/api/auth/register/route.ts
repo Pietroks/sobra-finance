@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hashPassword, setSessionCookie } from '@/lib/auth';
-import { getMonthKey, getTodayISO } from '@/lib/format';
+import { todayInBrazil } from '@/lib/push';
+import { clientIp, getLockMinutes, registerFailure } from '@/lib/throttle';
 
 export async function POST(request: Request) {
   try {
@@ -22,6 +23,17 @@ export async function POST(request: Request) {
       );
     }
 
+    // Limita a criação de contas em massa a partir do mesmo endereço
+    const throttleKey = `register:${clientIp(request)}`;
+    const lockMinutes = await getLockMinutes(throttleKey);
+    if (lockMinutes > 0) {
+      return NextResponse.json(
+        { error: `Muitas tentativas de cadastro. Tente de novo em ${lockMinutes} min.` },
+        { status: 429 }
+      );
+    }
+    await registerFailure(throttleKey);
+
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
       return NextResponse.json(
@@ -31,8 +43,8 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await hashPassword(password);
-    const monthKey = getMonthKey();
-    const today = getTodayISO();
+    const today = todayInBrazil();
+    const monthKey = today.slice(0, 7);
 
     const user = await prisma.user.create({
       data: {
@@ -111,7 +123,12 @@ export async function POST(request: Request) {
       },
     });
 
-    await setSessionCookie({ userId: user.id, email: user.email, name: user.name });
+    await setSessionCookie({
+      userId: user.id,
+      email: user.email,
+      name: user.name,
+      sessionVersion: user.sessionVersion,
+    });
 
     return NextResponse.json({
       user: {

@@ -12,6 +12,7 @@ model User {
   email            String          @unique
   name             String
   passwordHash     String
+  sessionVersion   Int             @default(0) // Aumenta ao trocar a senha: derruba as sessões antigas
   recoveryCodeHash String?
   accountName      String          @default("C6 Bank (Principal)")
   initialBalance Float           @default(0)
@@ -45,6 +46,8 @@ model Transaction {
   source             String   @default("manual") // "manual" | "c6_csv" | "pluggy"
   createdAt          DateTime @default(now())
 
+  // Uma conta fixa só pode ter um lançamento por mês (evita pagar em dobro em dois aparelhos)
+  @@unique([userId, recurringRuleId, monthKey])
   @@index([userId, monthKey])
 }
 

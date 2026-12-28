@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { addDays, buildDuePayload, getDueItems, sendPushToUser, todayInBrazil } from '@/lib/push';
 import { computeMonthClosing } from '@/lib/health';
-import { formatMonthLabel, shiftMonth } from '@/lib/format';
+import { dueDayInMonth, formatMonthLabel, shiftMonth } from '@/lib/format';
 import type { Transaction } from '@/types/finance';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -24,6 +24,9 @@ export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (secret && request.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  }
+  if (!secret) {
+    console.warn('CRON_SECRET não configurado: qualquer pessoa pode acionar esta rotina.');
   }
 
   const today = todayInBrazil();
@@ -68,7 +71,7 @@ export async function GET(request: Request) {
     });
     const payday = bills.some(
       (b) =>
-        Math.min(b.dayOfMonth, 28) === day &&
+        dueDayInMonth(b.dayOfMonth, monthKey) === day &&
         (!b.startMonth || monthKey >= b.startMonth) &&
         (!b.endMonth || monthKey <= b.endMonth)
     );
@@ -100,5 +103,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, today, users: users.length, sent });
+  return NextResponse.json(secret ? { ok: true, today, users: users.length, sent } : { ok: true });
 }

@@ -45,7 +45,7 @@ export interface SessionPayload {
   name: string;
 }
 
-export async function createSessionToken(payload: SessionPayload): Promise<string> {
+export async function createSessionToken(payload: SessionPayload & { sessionVersion: number }): Promise<string> {
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -53,7 +53,9 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
     .sign(await getSecretKey());
 }
 
-export async function setSessionCookie(payload: SessionPayload): Promise<void> {
+export async function setSessionCookie(
+  payload: SessionPayload & { sessionVersion: number }
+): Promise<void> {
   const token = await createSessionToken(payload);
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
@@ -71,20 +73,29 @@ export async function clearSessionCookie(): Promise<void> {
 }
 
 export async function getSession(): Promise<SessionPayload | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+
+  // Falha de banco NÃO pode virar "não autenticado": por isso fica fora do try/catch
+  const secret = await getSecretKey();
+  let userId: string;
+  let version: number;
   try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-    if (!token) return null;
-    const { payload } = await jwtVerify(token, await getSecretKey());
-    if (typeof payload.userId !== 'string' || typeof payload.email !== 'string') {
-      return null;
-    }
-    return {
-      userId: payload.userId,
-      email: payload.email,
-      name: typeof payload.name === 'string' ? payload.name : '',
-    };
+    const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
+    if (typeof payload.userId !== 'string') return null;
+    userId = payload.userId;
+    // Sessões criadas antes desta versão não têm o campo e valem como 0
+    version = typeof payload.sessionVersion === 'number' ? payload.sessionVersion : 0;
   } catch {
-    return null;
+    return null; // token inválido ou expirado
   }
+
+  const { prisma } = await import('./prisma');
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, name: true, sessionVersion: true },
+  });
+  if (!user || user.sessionVersion !== version) return null;
+  return { userId: user.id, email: user.email, name: user.name };
 }

@@ -46,6 +46,7 @@ export interface FinancialHealth {
   weakest: HealthFactor;
   income: number;
   mandatory: number;
+  variable: number;
   surplus: number;
   reserveMonths: number;
   commitmentPct: number;
@@ -60,12 +61,13 @@ const brl = (v: number) =>
  * - Reserva (35): meses de contas obrigatórias cobertos pela reserva líquida (6 meses = nota cheia)
  * - Comprometimento (25): fatia da renda que vai para contas fixas (≤ 50% = nota cheia, ≥ 90% = zero)
  * - Dívidas (20): parcelas a vencer e contas atrasadas, comparadas à renda mensal
- * - Sobra (20): quanto da renda sobra depois das fixas (≥ 20% = nota cheia)
+ * - Sobra (20): quanto da renda sobra depois das fixas e dos gastos livres (≥ 20% = nota cheia)
  */
 export function computeFinancialHealth(params: {
   liquidReserve: number;
   reserveBaseMandatory: number; // média das obrigatórias (base da meta de 6 meses do Plano)
   typicalMandatory: number; // obrigatórias nos meses com renda (base das fatias da renda)
+  typicalVariable: number; // média dos gastos livres
   typicalIncome: number;
   typicalSurplus: number;
   debtTotal: number;
@@ -126,7 +128,7 @@ export function computeFinancialHealth(params: {
     },
     {
       key: 'savings',
-      label: 'Sobra depois das fixas',
+      label: 'Sobra depois das fixas e do dia a dia',
       points: savingsPts,
       max: 20,
       detail: `${Math.round(savingsRate * 100)}% da renda`,
@@ -149,6 +151,7 @@ export function computeFinancialHealth(params: {
     weakest,
     income,
     mandatory,
+    variable: Math.max(params.typicalVariable, 0),
     surplus,
     reserveMonths,
     commitmentPct: Math.round(commitment * 100),

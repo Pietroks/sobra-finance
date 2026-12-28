@@ -1,5 +1,5 @@
-const CACHE_NAME = 'sobra-financas-v3';
-const ASSETS = ['/', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'sobra-financas-v4';
+const ASSETS = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -49,8 +49,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
-      icon: '/icon.svg',
-      badge: '/icon.svg',
+      icon: '/icon-192.png',
+      badge: '/badge-96.png',
       tag: data.tag || 'sobra',
       renotify: true,
       data: { url: data.url || '/' },

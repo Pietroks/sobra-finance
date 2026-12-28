@@ -4,18 +4,22 @@ import { useState } from 'react';
 import { Check, Pencil, PiggyBank, Plus, X } from 'lucide-react';
 import { FinanceState, InvestmentItem, RecurringBill, Transaction } from '../types/finance';
 import {
+  dailyAllowance,
   FutureMonthProjection,
   isBillActiveForMonth,
   MonthlySummary,
   OverdueItem,
+  VariableSpendingEstimate,
 } from '../lib/financeMath';
 import { FinancialHealth } from '../lib/health';
 import { HomeInsights } from './HomeInsights';
 import {
+  dueDayInMonth,
   formatBRL,
   formatCurrencyMask,
   formatMonthLabel,
   formatShortDate,
+  getTodayISO,
   numberToCurrencyMask,
   parseBRLInput,
 } from '../lib/format';
@@ -26,6 +30,7 @@ interface HomeViewProps {
   onSaveToReserve: (amount: number) => Promise<boolean>;
   summary: MonthlySummary;
   futureProjection: FutureMonthProjection | null;
+  variableSpending: VariableSpendingEstimate;
   monthTransactions: Transaction[];
   overdueItems: OverdueItem[];
   existingRuleIdsInMonth: Set<string>;
@@ -61,6 +66,7 @@ export function HomeView({
   onSaveToReserve,
   summary,
   futureProjection,
+  variableSpending,
   monthTransactions,
   overdueItems,
   existingRuleIdsInMonth,
@@ -129,7 +135,7 @@ export function HomeView({
     ...unmaterializedMandatoryBills.map((bill) => ({
       kind: 'bill' as const,
       id: bill.id,
-      day: bill.dayOfMonth,
+      day: dueDayInMonth(bill.dayOfMonth, summary.monthKey),
       bill,
     })),
   ].sort((a, b) => a.day - b.day);
@@ -148,15 +154,21 @@ export function HomeView({
   const isFutureMonth = Boolean(futureProjection && !isCurrentMonth);
 
   // Mês atual: Sobra ancorada no saldo de hoje.
-  // Mês futuro: Sobra prevista herdando o saldo projetado dos meses anteriores.
+  // Mês futuro: Sobra prevista herdando o saldo dos meses anteriores e já sem os gastos livres.
   // Mês passado: Fluxo histórico (Entradas - Obrigatórias).
   const monthTotalIncome = summary.incomeReceived + summary.incomePending;
   const monthFlowNet = monthTotalIncome - summary.mandatoryTotal;
   const heroValue = isCurrentMonth
     ? summary.availableAfterMandatory
     : isFutureMonth && futureProjection
-      ? futureProjection.availableAfterMandatory
+      ? futureProjection.projectedEndOfMonth
       : monthFlowNet;
+
+  const allowance = isCurrentMonth ? dailyAllowance(summary, getTodayISO()) : null;
+  // Gastos livres já descontados da previsão: os lançados no mês + a estimativa
+  const futureVariable = futureProjection
+    ? summary.variableTotal + futureProjection.estimatedVariable
+    : 0;
 
   const isPositive = heroValue > 0;
   const isNegative = heroValue < 0;
@@ -263,6 +275,16 @@ export function HomeView({
                 ? 'Falta cobrir obrigações pendentes deste mês'
                 : 'Depois de pagar o que ainda falta neste mês'}
         </p>
+
+        {allowance && (
+          <p className="mt-1.5 text-[13px] text-ink">
+            Dá para gastar{' '}
+            <strong className="font-mono-num whitespace-nowrap">
+              {formatBRL(allowance.perDay, hideValues)}
+            </strong>{' '}
+            {allowance.daysLeft === 1 ? 'hoje, último dia do mês' : `por dia nos ${allowance.daysLeft} dias que faltam`}
+          </p>
+        )}
 
         {editingBalance && isCurrentMonth && (
           <form
@@ -411,6 +433,21 @@ export function HomeView({
             de entradas previstas a receber neste mês.
           </p>
         )}
+        {isFutureMonth && futureVariable > 0 && (
+          <p className="mt-2.5 border-t border-hairline pt-2 text-[11px] text-ink-secondary">
+            Já desconta{' '}
+            <strong className="font-mono-num text-ink">
+              {formatBRL(futureVariable, hideValues)}
+            </strong>{' '}
+            de gastos livres
+            {(futureProjection?.estimatedVariable ?? 0) <= 0
+              ? ' já lançados'
+              : variableSpending.source === 'history'
+              ? `, pela sua média ${variableSpending.months === 1 ? 'do último mês' : `dos últimos ${variableSpending.months} meses`}`
+                : ', pelo ritmo do mês atual'}
+            .
+          </p>
+        )}
       </section>
 
       {/* AÇÕES PRIMÁRIAS EM PÍLULA */}
@@ -530,7 +567,9 @@ export function HomeView({
               const dayStr =
                 item.kind === 'tx'
                   ? formatShortDate(item.tx.date).slice(0, 2)
-                  : String(item.bill.dayOfMonth).padStart(2, '0');
+                  : String(
+                      dueDayInMonth(item.bill.dayOfMonth, item.overdueMonth ?? summary.monthKey)
+                    ).padStart(2, '0');
 
               return (
                 <div

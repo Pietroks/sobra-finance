@@ -5,7 +5,6 @@ import {
   Building2,
   Check,
   Copy,
-  Download,
   KeyRound,
   Lock,
   LogOut,
@@ -14,6 +13,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { FinanceState } from '../types/finance';
+import { DataSettings } from './DataSettings';
 import { NotificationSettings } from './NotificationSettings';
 
 interface SettingsViewProps {
@@ -21,6 +21,8 @@ interface SettingsViewProps {
   user: { name: string; email: string; hasRecoveryCode?: boolean };
   onUpdateAccountName: (name: string) => Promise<boolean>;
   onLogout: () => Promise<void>;
+  onRestored: () => Promise<void>;
+  onAccountDeleted: () => void;
 }
 
 export function SettingsView({
@@ -28,6 +30,8 @@ export function SettingsView({
   user,
   onUpdateAccountName,
   onLogout,
+  onRestored,
+  onAccountDeleted,
 }: SettingsViewProps) {
   const [accountName, setAccountName] = useState(state.accountName);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -84,7 +88,7 @@ export function SettingsView({
       setNewPassword('');
       setConfirmPassword('');
       setShowChangePwd(false);
-      showToast('Senha alterada com sucesso!');
+      showToast('Senha alterada! Os outros aparelhos saíram da conta.');
     } catch {
       setPwdError('Erro de conexão. Tente novamente.');
     } finally {
@@ -121,16 +125,6 @@ export function SettingsView({
     } catch {
       showToast('Selecione e copie o código manualmente.');
     }
-  }
-
-  function handleExportJson() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sobra-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   return (
@@ -383,14 +377,7 @@ export function SettingsView({
         </div>
       </section>
 
-      <button
-        type="button"
-        onClick={handleExportJson}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-hairline bg-surface text-xs font-bold text-ink hover:bg-surface-elevated"
-      >
-        <Download className="h-4 w-4 text-mint" />
-        Baixar cópia dos meus dados (JSON)
-      </button>
+      <DataSettings state={state} onRestored={onRestored} onAccountDeleted={onAccountDeleted} />
     </div>
   );
 }

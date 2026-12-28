@@ -55,6 +55,11 @@ export function getIofRateByDays(days: number): number {
   return IOF_TABLE[Math.floor(days)] ?? 0;
 }
 
+// Lei 15.588/2026: LCI/LCA emitidas até 31/12/2026 seguem isentas; as de 2027 em diante pagam 5%.
+export function lciLcaIrRate(appliedIso: string): number {
+  return appliedIso >= '2027-01-01' ? 0.05 : 0;
+}
+
 export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
   {
     id: 'cdb_sofisa_105',
@@ -155,7 +160,7 @@ export const RESEARCHED_INVESTMENTS: InvestmentOption[] = [
   },
   {
     id: 'lci_lca_90',
-    name: 'LCI / LCA Pós-fixada 90% CDI (IR 5%)',
+    name: 'LCI / LCA Pós-fixada 90% CDI',
     institution: 'Bancos médios / corretoras',
     category: 'curto_prazo_6m',
     liquidity: 'curto_6m',
@@ -245,7 +250,8 @@ export function simulateInvestment(
   option: InvestmentOption,
   principal: number,
   days: number,
-  rates: MarketRates
+  rates: MarketRates,
+  todayIso: string = localTodayIso()
 ): SimulationResult {
   const safePrincipal = Math.max(principal, 0);
   const safeDays = Math.max(days, 1);
@@ -272,7 +278,10 @@ export function simulateInvestment(
 
   let irPaid = 0;
   if (!option.isTaxFree) {
-    const irRate = option.fixedIrRate ?? getIrRateByDays(safeDays);
+    const irRate =
+      option.id === 'lci_lca_90'
+        ? lciLcaIrRate(todayIso)
+        : (option.fixedIrRate ?? getIrRateByDays(safeDays));
     irPaid = profitAfterIof * irRate;
   }
 
@@ -422,6 +431,11 @@ export function estimatePortfolioYield(
     inv.appliedAt && /^\d{4}-\d{2}-\d{2}$/.test(inv.appliedAt) ? inv.appliedAt : inv.startDate;
   const ageDays = appliedIso ? calendarDaysBetween(appliedIso, today) : daysElapsed;
 
+  // LCI/LCA tem alíquota própria e não paga IOF
+  const isLci = inv.type === 'lci_lca';
+  const irRateFor = (age: number) =>
+    isTaxFreeEffective ? 0 : isLci ? lciLcaIrRate(appliedIso || today) : getIrRateByDays(age);
+
   let accruedNet = 0;
   if (inv.currentValue > 0 && annualGrossRate > 0) {
     // Poupança rende por mês corrido; o resto por dia útil
@@ -429,9 +443,9 @@ export function estimatePortfolioYield(
       ? inv.currentValue * (Math.pow(1 + annualGrossRate, daysElapsed / 365) - 1)
       : inv.currentValue * (Math.pow(1 + annualGrossRate, busDays / 252) - 1);
     const iof =
-      !isTaxFreeEffective && ageDays < 30 ? grossAccrued * getIofRateByDays(ageDays) : 0;
+      !isTaxFreeEffective && !isLci && ageDays < 30 ? grossAccrued * getIofRateByDays(ageDays) : 0;
     const afterIof = Math.max(grossAccrued - iof, 0);
-    const ir = !isTaxFreeEffective ? afterIof * getIrRateByDays(Math.max(ageDays, 1)) : 0;
+    const ir = afterIof * irRateFor(Math.max(ageDays, 1));
     accruedNet = Number(Math.max(afterIof - ir, 0).toFixed(2));
   }
 
@@ -443,7 +457,7 @@ export function estimatePortfolioYield(
     const grossMonth = isPoupanca
       ? estimatedCurrentValue * (Math.pow(1 + annualGrossRate, 1 / 12) - 1)
       : estimatedCurrentValue * (Math.pow(1 + annualGrossRate, 21 / 252) - 1);
-    const irRateMonth = isTaxFreeEffective ? 0 : getIrRateByDays(Math.max(ageDays + 30, 30));
+    const irRateMonth = irRateFor(Math.max(ageDays + 30, 30));
     estimatedMonthlyNet = Number(Math.max(grossMonth * (1 - irRateMonth), 0).toFixed(2));
   }
 

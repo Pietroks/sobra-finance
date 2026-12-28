@@ -1,19 +1,55 @@
-# Sobra — Controle Financeiro & Investimentos Líquidos (Next.js + SQLite)
+# Sobra
 
-Aplicativo web instalável (PWA) feito em **Next.js (App Router) + TypeScript + Tailwind CSS + Backend próprio em Next.js + Prisma (SQLite)**, sem Supabase.
+App web instalável (PWA) que mostra quanto sobra no mês depois das contas obrigatórias e ajuda a investir essa sobra com liquidez. Publicado em [sobra-finance.vercel.app](https://sobra-finance.vercel.app).
 
-## Como rodar no seu computador e acessar no celular
+**Tecnologias:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, Prisma 6 e PostgreSQL (Neon). Autenticação própria, sem Supabase.
+
+## Rodar no computador
+
+Precisa de Node.js 22 e de um PostgreSQL **só para desenvolvimento** (um branch do Neon serve). Não use o banco de produção.
 
 ```bash
+cp .env.example .env      # preencha DATABASE_URL e AUTH_SECRET
 npm install
-npm run db:push
+npx prisma migrate deploy # cria as tabelas
 npm run dev
 ```
 
-O servidor inicia em `http://0.0.0.0:3000`. Abra `http://SEU-IP-LOCAL:3000` no celular (no mesmo Wi-Fi) para criar sua conta e testar.
+Abra `http://localhost:3000`, ou `http://SEU-IP-LOCAL:3000` no celular pelo mesmo Wi-Fi.
 
-## O que está incluso no backend Next.js
-- **Autenticação própria:** `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me` com senha criptografada (`bcryptjs`) e cookie seguro `HttpOnly` (JWT via `jose`).
-- **Banco SQLite local (`prisma/dev.db`):** tabelas `User`, `Transaction`, `RecurringBill` e `Investment`.
-- **Taxas do Banco Central ao vivo no servidor:** `/api/rates` (Selic, CDI e IPCA 12m via SGS/BCB com cache de 6h).
-- **Pronto para nuvem:** para hospedar online depois (Vercel/Railway/VPS), basta apontar `DATABASE_URL` no `.env` para um banco na nuvem (Turso ou PostgreSQL) e definir um `AUTH_SECRET` forte.
+| Comando | O que faz |
+|---|---|
+| `npm test` | Testes de cálculo, CSV, projeção e cópia de segurança |
+| `npm run typecheck` | Confere os tipos |
+| `npm run db:migrate` | Cria uma migração depois de mudar `prisma/schema.prisma` |
+| `npm run db:studio` | Abre o banco no navegador |
+
+## Variáveis de ambiente
+
+| Nome | Obrigatória | Para que serve |
+|---|---|---|
+| `DATABASE_URL` | Sim | Conexão com o PostgreSQL |
+| `AUTH_SECRET` | Recomendada | Assina as sessões. Sem ela, o app gera um segredo e guarda no banco |
+| `CRON_SECRET` | Recomendada | Impede que outras pessoas acionem a rotina de notificações |
+| `DATABASE_URL_UNPOOLED` | Não | Conexão direta para as migrações |
+| `MIGRATE_PREVIEW` | Não | `1` só se os previews tiverem um banco próprio |
+
+## Banco de dados e deploy
+
+O build (`scripts/vercel-build.mjs`) aplica as migrações de `prisma/migrations` **apenas em produção**. Previews não alteram o banco.
+
+No primeiro deploy sobre um banco criado pelo antigo `prisma db push`, o script registra a versão inicial (`0_init`) e aplica só o que falta. Nenhum dado é apagado.
+
+Não use `prisma db push` em produção: ele muda o banco sem deixar histórico.
+
+## Onde fica cada coisa
+
+- `src/lib/financeMath.ts`: saldo, sobra, atrasos, projeção e gasto por dia
+- `src/lib/health.ts`: índice de saúde financeira e fechamento do mês
+- `src/lib/csvC6.ts`: leitura de extrato e fatura em CSV
+- `src/lib/investmentResearch.ts`: opções de investimento, IR, IOF e rendimento líquido
+- `src/lib/backup.ts`: validação da cópia de segurança
+- `src/app/api`: rotas do servidor
+- `src/components`: telas
+
+Veja também `PRODUCT.md` (produto) e `DESIGN.md` (visual).

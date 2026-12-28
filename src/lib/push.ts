@@ -1,4 +1,5 @@
 import webpush from 'web-push';
+import { dueDayInMonth } from './format';
 import { prisma } from './prisma';
 
 export type NotifyMode = 'both' | 'same_day' | 'day_before' | 'off';
@@ -113,7 +114,7 @@ export async function getDueItems(userId: string, date: string): Promise<DueItem
     if (b.startMonth && monthKey < b.startMonth) continue;
     if (b.endMonth && monthKey > b.endMonth) continue;
     if (materialized.has(b.id)) continue;
-    if (Math.min(b.dayOfMonth, 28) !== day) continue;
+    if (dueDayInMonth(b.dayOfMonth, monthKey) !== day) continue;
     items.push({ title: b.title, amount: b.amount });
   }
   return items;

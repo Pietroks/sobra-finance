@@ -12,15 +12,17 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
-import { createId, formatBRL, formatMonthLabel, getMonthKey, getTodayISO, shiftMonth } from '../lib/format';
+import { createId, dueDateISO, formatBRL, formatMonthLabel, getMonthKey, getTodayISO, shiftMonth } from '../lib/format';
 import {
   computeFutureProjection,
   computeMonthlySummary,
+  estimateVariableSpending,
   getMonthTransactions,
   getOverdueMandatory,
   isBillActiveForMonth,
 } from '../lib/financeMath';
 import { fetchMarketRates } from '../lib/bcbRates';
+import { matchPlannedMovement } from '../lib/plannedMovement';
 import { estimatePortfolioYield } from '../lib/investmentResearch';
 import {
   computeFinancialHealth,
@@ -64,7 +66,6 @@ interface AuthUser {
 interface PendingUndo {
   label: string;
   undo: () => void;
-  commit: () => Promise<void>;
 }
 
 const PRIVACY_STORAGE_KEY = 'sobra_hide_values_v1';
@@ -72,6 +73,7 @@ const PRIVACY_STORAGE_KEY = 'sobra_hide_values_v1';
 export function FinanceApp() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [state, setState] = useState<FinanceState | null>(null);
   const [monthKey, setMonthKey] = useState<string>(() => getMonthKey());
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
@@ -106,21 +108,17 @@ export function FinanceApp() {
     setTimeout(() => setInfoToast((curr) => (curr?.text === text ? null : curr)), 7000);
   }
 
-  function scheduleUndoableDelete(entry: PendingUndo) {
-    // Se já havia uma exclusão pendente, confirma imediatamente antes de agendar a nova
-    if (undoTimerRef.current && pendingUndo) {
-      clearTimeout(undoTimerRef.current);
-      void pendingUndo.commit();
-    }
+  // A ação já foi gravada no servidor quando o "Desfazer" aparece: fechar o app não perde nada
+  function offerUndo(entry: PendingUndo) {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     setPendingUndo(entry);
     undoTimerRef.current = setTimeout(() => {
       undoTimerRef.current = null;
       setPendingUndo(null);
-      void entry.commit();
     }, 5000);
   }
 
-  function handleUndoDelete() {
+  function handleUndo() {
     if (undoTimerRef.current) {
       clearTimeout(undoTimerRef.current);
       undoTimerRef.current = null;
@@ -132,30 +130,28 @@ export function FinanceApp() {
   }
 
   const loadFinanceData = useCallback(async () => {
+    setLoadError(null);
+    // As taxas vêm do Banco Central e podem demorar: não seguram a abertura do app
+    void fetchMarketRates().then(setRates);
     try {
       const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
+      if (!meRes.ok) throw new Error('server');
       const meData = await meRes.json();
       if (!meData?.user) {
         setUser(null);
         setState(null);
-        setCheckingAuth(false);
         return;
       }
-
+      const finRes = await fetch('/api/finance', { cache: 'no-store' });
+      if (!finRes.ok) throw new Error('server');
+      setState((await finRes.json()) as FinanceState);
       setUser(meData.user);
-      const [finRes, liveRates] = await Promise.all([
-        fetch('/api/finance', { cache: 'no-store' }),
-        fetchMarketRates(),
-      ]);
-      setRates(liveRates);
-      if (finRes.ok) {
-        const finData = (await finRes.json()) as FinanceState;
-        setState(finData);
-      } else {
-        notifyError('Não foi possível carregar seus dados financeiros.');
-      }
-    } catch {
-      notifyError('Sem conexão com o servidor. Tente novamente.');
+    } catch (error) {
+      setLoadError(
+        error instanceof Error && error.message === 'server'
+          ? 'O servidor não respondeu como esperado. Seus dados continuam salvos.'
+          : 'Sem conexão com o servidor. Verifique sua internet e tente novamente.'
+      );
     } finally {
       setCheckingAuth(false);
     }
@@ -201,9 +197,21 @@ export function FinanceApp() {
     [state, monthKey]
   );
 
+  // Média do que vai para gastos livres: sem isso, os meses futuros pareceriam sobrar mais
+  const variableSpending = useMemo(
+    () =>
+      state
+        ? estimateVariableSpending(state, getTodayISO())
+        : { monthly: 0, source: 'none' as const, months: 0 },
+    [state]
+  );
+
   const futureProjection = useMemo(
-    () => (state ? computeFutureProjection(state, monthKey, getMonthKey()) : null),
-    [state, monthKey]
+    () =>
+      state
+        ? computeFutureProjection(state, monthKey, getMonthKey(), variableSpending.monthly)
+        : null,
+    [state, monthKey, variableSpending]
   );
 
   // Resumo sempre ancorado no mês atual para a aba Investir (evita mudar meta ao navegar meses)
@@ -214,27 +222,30 @@ export function FinanceApp() {
 
   // Base do plano de investimentos: média dos próximos 6 meses (o mês atual pode estar quase todo pago)
   const planBaseline = useMemo(() => {
-    if (!state) return { mandatory: 0, surplus: 0, income: 0 };
+    if (!state) return { mandatory: 0, surplus: 0, income: 0, incomeMandatory: 0 };
     const current = getMonthKey();
     let mandatorySum = 0;
-    const surpluses: number[] = [];
+    const mandatories: number[] = [];
     const incomes: number[] = [];
     for (let i = 1; i <= 6; i += 1) {
       const s = computeMonthlySummary(state, shiftMonth(current, i));
       mandatorySum += s.mandatoryTotal;
       const income = s.incomeReceived + s.incomePending;
       if (income > 0) {
-        surpluses.push(income - s.mandatoryTotal);
+        mandatories.push(s.mandatoryTotal);
         incomes.push(income);
       }
     }
     const avg = (arr: number[]) => (arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
+    const income = avg(incomes);
+    const incomeMandatory = avg(mandatories); // fixas só nos meses com renda
     return {
       mandatory: Number((mandatorySum / 6).toFixed(2)),
-      surplus: Number(avg(surpluses).toFixed(2)),
-      income: Number(avg(incomes).toFixed(2)),
+      surplus: Number((income > 0 ? income - incomeMandatory - variableSpending.monthly : 0).toFixed(2)),
+      income: Number(income.toFixed(2)),
+      incomeMandatory: Number(incomeMandatory.toFixed(2)),
     };
-  }, [state]);
+  }, [state, variableSpending]);
 
   // Índice de saúde financeira (usa os valores estimados de hoje dos investimentos)
   const health = useMemo(() => {
@@ -250,13 +261,13 @@ export function FinanceApp() {
     return computeFinancialHealth({
       liquidReserve,
       reserveBaseMandatory: planBaseline.mandatory || currentMonthSummary.mandatoryTotal,
-      // Nos meses com salário: renda − sobra = fixas (mesma base da fatia "Sobra")
-      typicalMandatory: Math.max(0, planBaseline.income - planBaseline.surplus),
+      typicalMandatory: planBaseline.incomeMandatory,
+      typicalVariable: variableSpending.monthly,
       typicalIncome: planBaseline.income,
       typicalSurplus: planBaseline.surplus,
       debtTotal: futureInstallmentDebt(state, getMonthKey()) + currentMonthSummary.overdueTotal,
     });
-  }, [state, rates, planBaseline, currentMonthSummary]);
+  }, [state, rates, planBaseline, currentMonthSummary, variableSpending]);
 
   const existingRuleIdsInMonth = useMemo(() => {
     return new Set(
@@ -309,13 +320,18 @@ export function FinanceApp() {
     const amount = Number(Math.abs(delta).toFixed(2));
 
     // Se havia um resgate/aporte planejado neste mês, ele vira o lançamento real (sem duplicar)
-    const planned = state?.transactions.find(
-      (t) =>
-        t.category === 'investimento' &&
-        !t.isPaid &&
-        t.monthKey === today.slice(0, 7) &&
-        t.kind === (delta < 0 ? 'expense' : 'income')
+    const match = matchPlannedMovement(
+      state?.transactions ?? [],
+      delta,
+      invName,
+      today.slice(0, 7)
     );
+    if (match?.type === 'partial') {
+      // Só parte do planejado foi feita: o restante continua planejado e o movimento é novo
+      const reduced = await handleUpdateTransaction(match.tx.id, { amount: match.remaining });
+      if (!reduced) return null;
+    }
+    const planned = match?.type === 'convert' ? match.tx : null;
     if (planned) {
       try {
         const res = await fetch(`/api/transactions/${planned.id}`, {
@@ -374,13 +390,6 @@ export function FinanceApp() {
 
   async function handleAdjustAccountBalance(delta: number, invName: string): Promise<boolean> {
     return (await recordInvestmentMovement(delta, invName)) !== null;
-  }
-
-  async function removeTransactionSilently(id: string) {
-    setState((prev) =>
-      prev ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== id) } : prev
-    );
-    await fetch(`/api/transactions/${id}`, { method: 'DELETE' }).catch(() => {});
   }
 
   async function handleUpdateAccountName(accountName: string): Promise<boolean> {
@@ -508,12 +517,11 @@ export function FinanceApp() {
       return next;
     });
     if (ok && nextPaid && target.isMandatory) {
-      scheduleUndoableDelete({
+      offerUndo({
         label: `"${target.title}" marcada como paga`,
         undo: () => {
           void handleUpdateTransaction(txId, { isPaid: false });
         },
-        commit: async () => {},
       });
     }
   }
@@ -537,12 +545,11 @@ export function FinanceApp() {
       return next;
     });
     if (ok && isPaid && !prevPaid) {
-      scheduleUndoableDelete({
+      offerUndo({
         label: `"${target.title}" marcada como paga`,
         undo: () => {
           void handleUpdateTransaction(txId, { amount: prevAmount, isPaid: false });
         },
-        commit: async () => {},
       });
     }
     return ok;
@@ -557,14 +564,13 @@ export function FinanceApp() {
   ): Promise<boolean> {
     if (busyPayIds.has(bill.id)) return false;
     setBusyPayIds((prev) => new Set(prev).add(bill.id));
-    const dayStr = String(Math.min(bill.dayOfMonth, 28)).padStart(2, '0');
     const tx: Transaction = {
       id: createId('tx'),
       title: bill.title,
       amount,
       kind: bill.kind,
       category: bill.category,
-      date: `${targetMonthKey}-${dayStr}`,
+      date: dueDateISO(bill.dayOfMonth, targetMonthKey),
       monthKey: targetMonthKey,
       frequency: 'recurring',
       isMandatory: bill.isMandatory,
@@ -578,6 +584,12 @@ export function FinanceApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ transactions: [tx] }),
       });
+      if (res.status === 409) {
+        // Já foi paga em outro aparelho: mostra o que está salvo em vez de lançar de novo
+        await loadFinanceData();
+        notifyInfo(`"${bill.title}" já estava lançada em ${formatMonthLabel(targetMonthKey)}.`);
+        return true;
+      }
       if (!res.ok) throw new Error('failed');
       const data = await res.json();
       const createdTx = data.transactions?.[0] as Transaction | undefined;
@@ -586,7 +598,7 @@ export function FinanceApp() {
         prev ? { ...prev, transactions: [createdTx, ...prev.transactions] } : prev
       );
       if (isPaid) {
-        scheduleUndoableDelete({
+        offerUndo({
           label: `"${bill.title}" marcada como paga`,
           undo: () => {
             setState((prev) =>
@@ -605,8 +617,7 @@ export function FinanceApp() {
                 notifyError('Não foi possível desfazer o pagamento. Tente novamente.');
               });
           },
-          commit: async () => {},
-        });
+          });
       }
       return true;
     } catch {
@@ -626,60 +637,67 @@ export function FinanceApp() {
     await handleAdjustRecurringBillMonth(bill, bill.amount, true, targetMonthKey);
   }
 
-  async function handleImportCsvTransactions(
-    incoming: Transaction[]
-  ): Promise<{ added: number; skipped: number } | null> {
-    const existingKeys = new Set(
-      (state?.transactions ?? []).map(
-        (t) => `${t.date}|${t.amount.toFixed(2)}|${t.title.trim().toLowerCase()}`
-      )
-    );
-    const unique: Transaction[] = [];
-    let skipped = 0;
+  async function handleImportCsvTransactions(incoming: Transaction[]): Promise<boolean> {
+    return incoming.length === 0 ? true : handleSaveTransactions(incoming);
+  }
 
-    for (const tx of incoming) {
-      const key = `${tx.date}|${tx.amount.toFixed(2)}|${tx.title.trim().toLowerCase()}`;
-      if (existingKeys.has(key)) {
-        skipped++;
-      } else {
-        existingKeys.add(key);
-        unique.push(tx);
-      }
+  /** Exclui no servidor na hora e oferece desfazer, que recria o item com o mesmo id. */
+  async function deleteWithUndo(opts: {
+    url: string;
+    label: string;
+    removeLocal: () => void;
+    restoreLocal: () => void;
+    restoreRequest: { url: string; body: unknown };
+    failMessage: string;
+  }) {
+    opts.removeLocal();
+    try {
+      const res = await fetch(opts.url, { method: 'DELETE' });
+      if (!res.ok) throw new Error('failed');
+    } catch {
+      opts.restoreLocal();
+      notifyError(opts.failMessage);
+      return;
     }
-
-    if (unique.length === 0) {
-      return { added: 0, skipped };
-    }
-
-    const ok = await handleSaveTransactions(unique);
-    return ok ? { added: unique.length, skipped } : null;
+    offerUndo({
+      label: opts.label,
+      undo: () => {
+        opts.restoreLocal();
+        fetch(opts.restoreRequest.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(opts.restoreRequest.body),
+        })
+          .then((r) => {
+            if (!r.ok) throw new Error('failed');
+          })
+          .catch(() => {
+            opts.removeLocal();
+            notifyError('Não foi possível desfazer. Tente novamente.');
+          });
+      },
+    });
   }
 
   function handleDeleteTx(txId: string) {
     const target = state?.transactions.find((t) => t.id === txId);
     if (!target) return;
-
-    setState((prev) =>
-      prev ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== txId) } : prev
-    );
-
-    scheduleUndoableDelete({
+    void deleteWithUndo({
+      url: `/api/transactions/${txId}`,
       label: `"${target.title}" removido`,
-      undo: () =>
+      removeLocal: () =>
+        setState((prev) =>
+          prev ? { ...prev, transactions: prev.transactions.filter((t) => t.id !== txId) } : prev
+        ),
+      restoreLocal: () =>
         setState((prev) =>
           prev ? { ...prev, transactions: [target, ...prev.transactions] } : prev
         ),
-      commit: async () => {
-        try {
-          const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
-          if (!res.ok) throw new Error('failed');
-        } catch {
-          setState((prev) =>
-            prev ? { ...prev, transactions: [target, ...prev.transactions] } : prev
-          );
-          notifyError('Não foi possível excluir o lançamento no servidor.');
-        }
+      restoreRequest: {
+        url: '/api/transactions',
+        body: { transactions: [{ ...target, restoreId: target.id }] },
       },
+      failMessage: 'Não foi possível excluir o lançamento no servidor.',
     });
   }
 
@@ -723,7 +741,7 @@ export function FinanceApp() {
               if (t.recurringRuleId !== id || t.isPaid) return t;
               const nextDate =
                 typeof patch.dayOfMonth === 'number'
-                  ? `${t.monthKey}-${String(Math.min(patch.dayOfMonth, 28)).padStart(2, '0')}`
+                  ? dueDateISO(patch.dayOfMonth, t.monthKey)
                   : t.date;
               return {
                 ...t,
@@ -762,28 +780,19 @@ export function FinanceApp() {
   function handleDeleteBill(id: string) {
     const target = state?.recurringBills.find((b) => b.id === id);
     if (!target) return;
-
-    setState((prev) =>
-      prev ? { ...prev, recurringBills: prev.recurringBills.filter((b) => b.id !== id) } : prev
-    );
-
-    scheduleUndoableDelete({
+    void deleteWithUndo({
+      url: `/api/bills/${id}`,
       label: `Conta fixa "${target.title}" removida`,
-      undo: () =>
+      removeLocal: () =>
+        setState((prev) =>
+          prev ? { ...prev, recurringBills: prev.recurringBills.filter((b) => b.id !== id) } : prev
+        ),
+      restoreLocal: () =>
         setState((prev) =>
           prev ? { ...prev, recurringBills: [target, ...prev.recurringBills] } : prev
         ),
-      commit: async () => {
-        try {
-          const res = await fetch(`/api/bills/${id}`, { method: 'DELETE' });
-          if (!res.ok) throw new Error('failed');
-        } catch {
-          setState((prev) =>
-            prev ? { ...prev, recurringBills: [target, ...prev.recurringBills] } : prev
-          );
-          notifyError('Não foi possível excluir a conta fixa.');
-        }
-      },
+      restoreRequest: { url: '/api/bills', body: { ...target, restoreId: target.id } },
+      failMessage: 'Não foi possível excluir a conta fixa.',
     });
   }
 
@@ -837,7 +846,7 @@ export function FinanceApp() {
         prev ? { ...prev, transactions: [createdTx, ...prev.transactions] } : prev
       );
 
-      scheduleUndoableDelete({
+      offerUndo({
         label: `+${formatBRL(amount)} guardados em "${inv.name}"`,
         undo: () => {
           setState((prev) =>
@@ -849,9 +858,9 @@ export function FinanceApp() {
           void handleUpdateInvestment(inv.id, {
             amountInvested: prevInvested,
             currentValue: prevCurrent,
+            appliedAt: inv.appliedAt || inv.startDate,
           });
         },
-        commit: async () => {},
       });
     } catch {
       notifyError('Não foi possível registrar o depósito no cofrinho.');
@@ -933,45 +942,74 @@ export function FinanceApp() {
     }
   }
 
-  // Resgate total: o investimento sai da carteira e (opcionalmente) o valor volta para a conta
+  // Resgate total: o servidor tira o investimento e lança a entrada na conta numa operação só
   async function handleRedeemInvestment(
     id: string,
     amount: number,
     toAccount: boolean
   ): Promise<boolean> {
     const target = state?.investments.find((i) => i.id === id);
-    if (!target) return false;
+    if (!state || !target) return false;
+    const today = getTodayISO();
+    const planned = toAccount
+      ? (matchPlannedMovement(state.transactions, amount, target.name, today.slice(0, 7))?.tx ?? null)
+      : null;
 
-    let movementTxId: string | null = null;
-    if (toAccount) {
-      movementTxId = await recordInvestmentMovement(amount, target.name);
-      if (!movementTxId) return false;
+    let movement: Transaction | null;
+    try {
+      const res = await fetch(`/api/investments/${id}/redeem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount, toAccount, date: today, plannedId: planned?.id }),
+      });
+      if (!res.ok) throw new Error('failed');
+      movement = ((await res.json()) as { movement: Transaction | null }).movement;
+    } catch {
+      return false;
     }
 
     setState((prev) =>
-      prev ? { ...prev, investments: prev.investments.filter((i) => i.id !== id) } : prev
+      prev
+        ? {
+            ...prev,
+            investments: prev.investments.filter((i) => i.id !== id),
+            transactions: movement
+              ? [movement, ...prev.transactions.filter((t) => t.id !== movement.id)]
+              : prev.transactions,
+          }
+        : prev
     );
 
-    scheduleUndoableDelete({
+    offerUndo({
       label: toAccount
         ? `"${target.name}" resgatado: +${formatBRL(amount)} na conta`
         : `"${target.name}" resgatado e removido da carteira`,
       undo: () => {
-        setState((prev) =>
-          prev ? { ...prev, investments: [target, ...prev.investments] } : prev
-        );
-        if (movementTxId) void removeTransactionSilently(movementTxId);
-      },
-      commit: async () => {
-        try {
-          const res = await fetch(`/api/investments/${id}`, { method: 'DELETE' });
-          if (!res.ok) throw new Error('failed');
-        } catch {
-          setState((prev) =>
-            prev ? { ...prev, investments: [target, ...prev.investments] } : prev
-          );
-          notifyError('Não foi possível remover o investimento resgatado.');
-        }
+        fetch('/api/investments/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            investment: target,
+            movementId: movement?.id,
+            previousMovement: planned,
+          }),
+        })
+          .then((r) => {
+            if (!r.ok) throw new Error('failed');
+            setState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    investments: [target, ...prev.investments],
+                    transactions: [
+                      ...(planned ? [planned] : []),
+                      ...prev.transactions.filter((t) => t.id !== movement?.id),
+                    ],
+                  }
+                : prev
+            );
+          })
+          .catch(() => notifyError('Não foi possível desfazer o resgate. Tente novamente.'));
       },
     });
     return true;
@@ -980,38 +1018,26 @@ export function FinanceApp() {
   function handleDeleteInvestment(id: string) {
     const target = state?.investments.find((i) => i.id === id);
     if (!target) return;
-
-    setState((prev) =>
-      prev ? { ...prev, investments: prev.investments.filter((i) => i.id !== id) } : prev
-    );
-
-    scheduleUndoableDelete({
+    void deleteWithUndo({
+      url: `/api/investments/${id}`,
       label: `"${target.name}" removido da carteira`,
-      undo: () =>
+      removeLocal: () =>
+        setState((prev) =>
+          prev ? { ...prev, investments: prev.investments.filter((i) => i.id !== id) } : prev
+        ),
+      restoreLocal: () =>
         setState((prev) =>
           prev ? { ...prev, investments: [target, ...prev.investments] } : prev
         ),
-      commit: async () => {
-        try {
-          const res = await fetch(`/api/investments/${id}`, { method: 'DELETE' });
-          if (!res.ok) throw new Error('failed');
-        } catch {
-          setState((prev) =>
-            prev ? { ...prev, investments: [target, ...prev.investments] } : prev
-          );
-          notifyError('Não foi possível excluir o investimento.');
-        }
-      },
+      restoreRequest: { url: '/api/investments', body: { ...target, restoreId: target.id } },
+      failMessage: 'Não foi possível excluir o investimento.',
     });
   }
 
   async function handleLogout() {
-    if (undoTimerRef.current && pendingUndo) {
-      clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = null;
-      await pendingUndo.commit();
-      setPendingUndo(null);
-    }
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = null;
+    setPendingUndo(null);
     await fetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setState(null);
@@ -1025,41 +1051,35 @@ export function FinanceApp() {
     );
   }
 
-  if (!user) {
-    return <AuthScreen onAuthenticated={loadFinanceData} />;
-  }
-
-  if (!state || !summary) {
+  if (loadError && !state) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-obsidian px-5 text-center">
-        <div className="w-full max-w-sm space-y-4 rounded-3xl border border-hairline bg-surface p-6">
+        <div
+          role="alert"
+          className="w-full max-w-sm space-y-4 rounded-3xl border border-hairline bg-surface p-6"
+        >
           <p className="text-base font-bold text-ink">Não foi possível carregar seus dados</p>
-          <p className="text-xs leading-relaxed text-ink-secondary">
-            {errorToast || 'Verifique sua conexão com a internet e tente novamente.'}
-          </p>
-          <div className="flex flex-col gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                setCheckingAuth(true);
-                void loadFinanceData();
-              }}
-              className="h-12 w-full rounded-full bg-mint text-sm font-bold text-obsidian"
-            >
-              Tentar novamente
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="h-11 w-full rounded-full border border-hairline bg-surface-elevated text-xs font-semibold text-ink-secondary"
-            >
-              Sair da conta
-            </button>
-          </div>
+          <p className="text-xs leading-relaxed text-ink-secondary">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setCheckingAuth(true);
+              void loadFinanceData();
+            }}
+            className="h-12 w-full rounded-full bg-mint text-sm font-bold text-obsidian"
+          >
+            Tentar novamente
+          </button>
         </div>
       </div>
     );
   }
+
+  if (!user) {
+    return <AuthScreen onAuthenticated={loadFinanceData} />;
+  }
+
+  if (!state || !summary) return null;
 
   return (
     <div className="min-h-screen bg-obsidian text-ink">
@@ -1071,16 +1091,19 @@ export function FinanceApp() {
         hideMonthPicker={activeTab === 'settings' || activeTab === 'investments'}
       />
 
-      {errorToast && (
+      {(errorToast || loadError) && (
         <div
           role="alert"
           className="mx-auto mt-3 flex max-w-md items-center justify-between gap-2 px-5"
         >
           <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-coral/35 bg-coral/10 px-3.5 py-2 text-xs font-semibold text-coral">
-            <span>{errorToast}</span>
+            <span>{errorToast || loadError}</span>
             <button
               type="button"
-              onClick={() => setErrorToast(null)}
+              onClick={() => {
+                setErrorToast(null);
+                setLoadError(null);
+              }}
               className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-coral/15"
               aria-label="Fechar aviso de erro"
             >
@@ -1121,6 +1144,7 @@ export function FinanceApp() {
             onSaveToReserve={handleSaveToReserve}
             summary={summary}
             futureProjection={futureProjection}
+            variableSpending={variableSpending}
             monthTransactions={monthTransactions}
             overdueItems={overdueItems}
             existingRuleIdsInMonth={existingRuleIdsInMonth}
@@ -1197,6 +1221,8 @@ export function FinanceApp() {
             {movementsSubTab === 'transactions' ? (
               <TransactionsView
                 transactions={monthTransactions}
+                allTransactions={state.transactions}
+                hasCardBill={state.recurringBills.some((b) => b.active && b.category === 'cartao')}
                 unmaterializedBills={unmaterializedBillsInMonth}
                 monthKey={monthKey}
                 initialFilter={txFilter}
@@ -1261,6 +1287,11 @@ export function FinanceApp() {
             user={user}
             onUpdateAccountName={handleUpdateAccountName}
             onLogout={handleLogout}
+            onRestored={loadFinanceData}
+            onAccountDeleted={() => {
+              setUser(null);
+              setState(null);
+            }}
           />
         )}
       </main>
@@ -1275,7 +1306,7 @@ export function FinanceApp() {
             <span className="truncate text-xs font-semibold text-ink">{pendingUndo.label}</span>
             <button
               type="button"
-              onClick={handleUndoDelete}
+              onClick={handleUndo}
               className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-mint px-3.5 text-xs font-bold text-obsidian"
             >
               <RotateCcw className="h-3.5 w-3.5" />

@@ -36,3 +36,8 @@ export async function registerFailure(key: string): Promise<void> {
 export async function clearFailures(key: string): Promise<void> {
   await prisma.authThrottle.deleteMany({ where: { key } });
 }
+
+/** Endereço de quem fez a requisição (na Vercel, x-forwarded-for é definido pela plataforma). */
+export function clientIp(request: Request): string {
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'desconhecido';
+}

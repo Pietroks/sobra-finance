@@ -1,5 +1,5 @@
 import { FinanceState, RecurringBill, Transaction } from '../types/finance';
-import { shiftMonth } from './format';
+import { daysInMonth, shiftMonth } from './format';
 
 export function isBillActiveForMonth(bill: RecurringBill, monthKey: string): boolean {
   if (!bill.active) return false;
@@ -208,7 +208,69 @@ export function computeMonthlySummary(
   };
 }
 
+export interface VariableSpendingEstimate {
+  monthly: number; // quanto costuma ir para gastos livres por mês
+  source: 'history' | 'current_month' | 'none';
+  months: number; // meses fechados usados na média
+}
+
+function isFreeSpending(t: Transaction): boolean {
+  return (
+    t.kind === 'expense' &&
+    t.isPaid &&
+    !t.isMandatory &&
+    t.category !== 'investimento' &&
+    !t.notes?.startsWith('cofrinho:')
+  );
+}
+
+/**
+ * Média dos gastos livres nos últimos 3 meses fechados. Sem mês fechado, projeta o ritmo do mês
+ * atual, mas só a partir do dia 7 (antes disso uma compra grande distorceria tudo).
+ */
+export function estimateVariableSpending(
+  state: FinanceState,
+  todayIso: string
+): VariableSpendingEstimate {
+  const currentMonthKey = todayIso.slice(0, 7);
+  const totals: number[] = [];
+  for (let i = 1; i <= 3; i += 1) {
+    const m = shiftMonth(currentMonthKey, -i);
+    if (state.balanceMonth && m < state.balanceMonth) break;
+    const txs = state.transactions.filter((t) => t.monthKey === m && t.isPaid);
+    if (txs.length === 0) continue;
+    totals.push(txs.filter(isFreeSpending).reduce((s, t) => s + t.amount, 0));
+  }
+  if (totals.length > 0) {
+    const avg = totals.reduce((a, b) => a + b, 0) / totals.length;
+    return { monthly: Number(avg.toFixed(2)), source: 'history', months: totals.length };
+  }
+  const day = Number(todayIso.slice(8, 10));
+  if (day < 7) return { monthly: 0, source: 'none', months: 0 };
+  const soFar = state.transactions
+    .filter((t) => t.monthKey === currentMonthKey && t.date <= todayIso && isFreeSpending(t))
+    .reduce((s, t) => s + t.amount, 0);
+  if (soFar <= 0) return { monthly: 0, source: 'none', months: 0 };
+  return {
+    monthly: Number(((soFar / day) * daysInMonth(currentMonthKey)).toFixed(2)),
+    source: 'current_month',
+    months: 0,
+  };
+}
+
+/** Quanto dá para gastar por dia, de hoje até o fim do mês, sem faltar para as contas. */
+export function dailyAllowance(
+  summary: MonthlySummary,
+  todayIso: string
+): { perDay: number; daysLeft: number } | null {
+  if (summary.monthKey !== todayIso.slice(0, 7) || summary.projectedEndOfMonth <= 0) return null;
+  const daysLeft = daysInMonth(summary.monthKey) - Number(todayIso.slice(8, 10)) + 1;
+  // Arredonda para baixo: melhor sobrar centavos do que faltar
+  return { perDay: Math.floor((summary.projectedEndOfMonth / daysLeft) * 100) / 100, daysLeft };
+}
+
 export interface FutureMonthProjection {
+  estimatedVariable: number; // gastos livres estimados (além dos já lançados) descontados neste mês
   openingBalance: number;
   availableAfterMandatory: number;
   projectedEndOfMonth: number;
@@ -221,18 +283,22 @@ export interface FutureMonthProjection {
 export function computeFutureProjection(
   state: FinanceState,
   targetMonthKey: string,
-  currentMonthKey: string
+  currentMonthKey: string,
+  monthlyVariable = 0
 ): FutureMonthProjection | null {
   if (targetMonthKey <= currentMonthKey) return null;
 
   const currentSummary = computeMonthlySummary(state, currentMonthKey, true);
-  let carryBalance = currentSummary.projectedEndOfMonth;
+  // Gastos livres que ainda devem acontecer: a média menos o que já está lançado no mês
+  const missingVariable = (s: MonthlySummary) => Math.max(0, monthlyVariable - s.variableTotal);
+  let carryBalance = currentSummary.projectedEndOfMonth - missingVariable(currentSummary);
 
   let cursor = shiftMonth(currentMonthKey, 1);
   let steps = 0;
   let lastOpening = carryBalance;
   let lastAvailable = carryBalance;
   let lastEnd = carryBalance;
+  let lastEstimated = 0;
 
   while (cursor <= targetMonthKey && steps < 36) {
     const mSummary = computeMonthlySummary(state, cursor);
@@ -240,12 +306,16 @@ export function computeFutureProjection(
     lastAvailable = Number(
       (
         lastOpening +
+        // Itens já marcados como pagos num mês futuro também contam: ainda não saíram do saldo de hoje
+        mSummary.incomeReceived +
         mSummary.incomePending +
+        mSummary.transfersNet +
         mSummary.transfersPendingNet -
-        mSummary.mandatoryPending
+        mSummary.mandatoryTotal
       ).toFixed(2)
     );
-    lastEnd = Number((lastAvailable - mSummary.variablePending).toFixed(2));
+    lastEstimated = missingVariable(mSummary);
+    lastEnd = Number((lastAvailable - mSummary.variableTotal - lastEstimated).toFixed(2));
     carryBalance = lastEnd;
     if (cursor === targetMonthKey) break;
     cursor = shiftMonth(cursor, 1);
@@ -253,6 +323,7 @@ export function computeFutureProjection(
   }
 
   return {
+    estimatedVariable: Number(lastEstimated.toFixed(2)),
     openingBalance: Number(lastOpening.toFixed(2)),
     availableAfterMandatory: lastAvailable,
     projectedEndOfMonth: lastEnd,

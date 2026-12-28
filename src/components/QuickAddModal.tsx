@@ -13,6 +13,7 @@ import { countMonthsInclusive } from '../lib/financeMath';
 import {
   CATEGORY_META,
   createId,
+  dueDateISO,
   formatBRL,
   formatCurrencyMask,
   formatMonthLabel,
@@ -79,6 +80,7 @@ export function QuickAddModal({
   const [syncRecurringBill, setSyncRecurringBill] = useState(false);
   const [isMandatory, setIsMandatory] = useState(false);
   const [isPaid, setIsPaid] = useState(true);
+  const [paidTouched, setPaidTouched] = useState(false); // a pessoa escolheu o status à mão
   const [date, setDate] = useState(() => {
     const today = getTodayISO();
     return today.startsWith(monthKey) ? today : `${monthKey}-10`;
@@ -95,6 +97,7 @@ export function QuickAddModal({
     if (!open) return;
     setFormError(null);
     setSaving(false);
+    setPaidTouched(false);
 
     if (editingTransaction) {
       setKind(editingTransaction.kind);
@@ -123,11 +126,12 @@ export function QuickAddModal({
     setInstallmentValueMode('total');
     setRecurringEndMonth('');
     setSyncRecurringBill(false);
-    setIsPaid(true);
     setShowAllCategories(false);
     setShowAdvanced(false);
     const today = getTodayISO();
-    setDate(today.startsWith(monthKey) ? today : `${monthKey}-10`);
+    const initialDate = today.startsWith(monthKey) ? today : `${monthKey}-10`;
+    setDate(initialDate);
+    setIsPaid(initialDate <= today); // data futura ainda não foi paga
   }, [open, defaultKind, monthKey, editingTransaction]);
 
   useEffect(() => {
@@ -229,7 +233,6 @@ export function QuickAddModal({
       const created: Transaction[] = [];
       for (let i = 0; i < installments; i++) {
         const targetMonth = shiftMonth(txMonthKey, i);
-        const dayStr = String(Math.min(dayOfMonth, 28)).padStart(2, '0');
         const amountForInstallment =
           installmentValueMode === 'per_installment'
             ? Number(numeric.toFixed(2))
@@ -242,7 +245,7 @@ export function QuickAddModal({
           amount: amountForInstallment,
           kind: 'expense',
           category,
-          date: `${targetMonth}-${dayStr}`,
+          date: dueDateISO(dayOfMonth, targetMonth),
           monthKey: targetMonth,
           frequency: 'installment',
           isMandatory: true,
@@ -429,9 +432,7 @@ export function QuickAddModal({
                   if (recurringEndMonth && recurringEndMonth < nextDate.slice(0, 7)) {
                     setRecurringEndMonth('');
                   }
-                  if (!isEditing && nextDate > getTodayISO()) {
-                    setIsPaid(false);
-                  }
+                  if (!isEditing && nextDate && !paidTouched) setIsPaid(nextDate <= getTodayISO());
                 }}
                 className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-2.5 text-xs text-ink focus:border-mint focus:outline-none"
               />
@@ -703,7 +704,10 @@ export function QuickAddModal({
               <button
                 type="button"
                 aria-pressed={isPaid}
-                onClick={() => setIsPaid((v) => !v)}
+                onClick={() => {
+                  setPaidTouched(true);
+                  setIsPaid((v) => !v);
+                }}
                 className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-xs font-semibold transition ${
                   kind === 'income' ? 'col-span-2' : ''
                 } ${

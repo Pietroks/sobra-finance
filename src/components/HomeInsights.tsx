@@ -120,6 +120,10 @@ export function HomeInsights({ state, summary, health, hideValues, onSaveToReser
     if (ok) after();
   }
 
+  const variablePct =
+    health && health.income > 0 ? Math.round((health.variable / health.income) * 100) : 0;
+  const leftPct = Math.max(0, 100 - (health?.commitmentPct ?? 0) - variablePct);
+
   const scoreColor =
     !health || health.score < 40 ? 'text-coral' : health.score < 70 ? 'text-amber-bill' : 'text-mint';
   const barColor =
@@ -320,18 +324,31 @@ export function HomeInsights({ state, summary, health, hideValues, onSaveToReser
                     style={{ width: `${Math.min(100, health.commitmentPct)}%` }}
                   />
                   <div
-                    className="h-full bg-mint"
-                    style={{ width: `${Math.max(0, 100 - Math.min(100, health.commitmentPct))}%` }}
+                    className="h-full bg-ink-muted"
+                    style={{ width: `${Math.min(variablePct, Math.max(0, 100 - health.commitmentPct))}%` }}
+                  />
+                  <div className="h-full bg-mint" style={{ width: `${leftPct}%` }}
                   />
                 </div>
-                <div className="mt-1 flex justify-between text-[11px] text-ink-secondary">
-                  <span>
-                    Fixas {health.commitmentPct}% ({formatBRL(health.mandatory, hideValues)})
-                  </span>
-                  <span>
-                    Sobra {Math.max(0, 100 - health.commitmentPct)}% ({formatBRL(Math.max(0, health.surplus), hideValues)})
-                  </span>
-                </div>
+                <ul className="mt-1.5 space-y-0.5 text-[11px] text-ink-secondary">
+                  {(
+                    [
+                      ['bg-amber-bill', 'Fixas', health.commitmentPct, health.mandatory],
+                      ['bg-ink-muted', 'Dia a dia (média)', variablePct, health.variable],
+                      ['bg-mint', 'Sobra', leftPct, Math.max(0, health.surplus)],
+                    ] as const
+                  ).map(([color, label, pct, value]) => (
+                    <li key={label} className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <span className={`h-1.5 w-1.5 rounded-full ${color}`} />
+                        {label} {pct}%
+                      </span>
+                      <span className="font-mono-num whitespace-nowrap">
+                        {formatBRL(value, hideValues)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
                 <p className="mt-1 text-[11px] text-ink-muted">
                   Referência saudável: até 50% em fixas e pelo menos 20% guardado. Gastos do dia a dia
                   neste mês: {formatBRL(summary.variablePaid, hideValues)}.
