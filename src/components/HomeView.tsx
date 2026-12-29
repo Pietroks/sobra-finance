@@ -31,6 +31,7 @@ interface HomeViewProps {
   onSaveToReserve: (amount: number) => Promise<boolean>;
   summary: MonthlySummary;
   futureProjection: FutureMonthProjection | null;
+  futureProjectionCertain: FutureMonthProjection | null;
   variableSpending: VariableSpendingEstimate;
   monthTransactions: Transaction[];
   overdueItems: OverdueItem[];
@@ -67,6 +68,7 @@ export function HomeView({
   onSaveToReserve,
   summary,
   futureProjection,
+  futureProjectionCertain,
   variableSpending,
   monthTransactions,
   overdueItems,
@@ -161,15 +163,18 @@ export function HomeView({
   const monthFlowNet = monthTotalIncome - summary.mandatoryTotal;
   const heroValue = isCurrentMonth
     ? summary.availableAfterMandatory
-    : isFutureMonth && futureProjection
-      ? futureProjection.projectedEndOfMonth
+    : isFutureMonth && futureProjectionCertain
+      ? futureProjectionCertain.projectedEndOfMonth // só o que está lançado
       : monthFlowNet;
 
+  // Estimativa: a sobra se os gastos do dia a dia seguirem a média (não é valor certo)
+  const estimatedEnd = isFutureMonth && futureProjection ? futureProjection.projectedEndOfMonth : null;
+  const estimatedSpending =
+    estimatedEnd !== null && futureProjectionCertain
+      ? Number((futureProjectionCertain.projectedEndOfMonth - estimatedEnd).toFixed(2))
+      : 0;
+
   const allowance = isCurrentMonth ? dailyAllowance(summary, getTodayISO()) : null;
-  // Gastos livres já descontados da previsão: os lançados no mês + a estimativa
-  const futureVariable = futureProjection
-    ? summary.variableTotal + futureProjection.estimatedVariable
-    : 0;
 
   const isPositive = heroValue > 0;
   const isNegative = heroValue < 0;
@@ -268,8 +273,8 @@ export function HomeView({
         <p className="mt-2 text-[13px] text-ink-secondary">
           {isFutureMonth
             ? isNegative
-              ? 'Saldo acumulado + entradas não cobrem as obrigatórias deste mês'
-              : 'Levando o saldo previsto dos meses anteriores'
+              ? 'Só com o que está lançado, as contas deste mês não fecham'
+              : 'Só com o que está lançado: entradas e contas, sem gastos do dia a dia'
             : !isCurrentMonth
               ? 'Fluxo do mês (entradas − contas obrigatórias)'
               : isNegative
@@ -388,8 +393,8 @@ export function HomeView({
               {formatBRL(
                 isCurrentMonth
                   ? summary.currentCashBalance
-                  : isFutureMonth && futureProjection
-                    ? futureProjection.openingBalance
+                  : isFutureMonth && futureProjectionCertain
+                    ? futureProjectionCertain.openingBalance
                     : monthTotalIncome,
                 hideValues
               )}
@@ -434,55 +439,97 @@ export function HomeView({
             de entradas previstas a receber neste mês.
           </p>
         )}
-        {isFutureMonth && futureProjection && (
+        {isFutureMonth && estimatedEnd !== null && estimatedSpending > 0 && (
+          <div className="mt-2.5 rounded-xl border border-dashed border-amber-bill/50 bg-amber-bill/5 p-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[11px] font-semibold text-amber-bill">
+                Estimativa (não é valor certo)
+              </span>
+              <span
+                className={`font-mono-num text-sm font-bold italic ${
+                  estimatedEnd < 0 ? 'text-coral' : 'text-amber-bill'
+                }`}
+              >
+                ≈ {formatBRL(estimatedEnd, hideValues)}
+              </span>
+            </div>
+            <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">
+              Se os gastos do dia a dia seguirem{' '}
+              {variableSpending.source === 'history'
+                ? variableSpending.months === 1
+                  ? 'o último mês'
+                  : `a média dos últimos ${variableSpending.months} meses`
+                : 'o ritmo deste mês'}{' '}
+              (~{formatBRL(variableSpending.monthly, hideValues)}/mês), a sobra fica em torno desse valor.
+              {estimatedEnd < 0
+                ? ` Nesse ritmo faltariam ~${formatBRL(-estimatedEnd, hideValues)}: gaste menos ou planeje um resgate.`
+                : ''}
+            </p>
+          </div>
+        )}
+        {isFutureMonth && futureProjectionCertain && (
           <details className="mt-2.5 border-t border-hairline pt-2 text-[11px] text-ink-secondary">
             <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold text-ink">
               Como chegamos nesse valor
             </summary>
             {(() => {
-              const fp = futureProjection;
+              const fc = futureProjectionCertain;
               const currentKey = getMonthKey();
-              const between = Number((fp.openingBalance - fp.currentMonthEnd).toFixed(2));
-              const rows: { label: string; value: number; strong?: boolean }[] = [
-                { label: 'Saldo em conta hoje', value: fp.todayBalance },
-                ...(fp.currentMonthPendingNet !== 0
+              const between = Number((fc.openingBalance - fc.currentMonthEnd).toFixed(2));
+              type Row = { label: string; value: number; strong?: boolean; estimate?: boolean };
+              const rows: Row[] = [
+                { label: 'Saldo em conta hoje', value: fc.todayBalance },
+                ...(fc.currentMonthPendingNet !== 0
                   ? [
                       {
                         label: `Entradas − contas que ainda faltam em ${formatMonthLabel(currentKey)}`,
-                        value: fp.currentMonthPendingNet,
-                      },
-                    ]
-                  : []),
-                ...(fp.currentMonthMissingVariable > 0
-                  ? [
-                      {
-                        label: `Gastos do dia a dia previstos até o fim de ${formatMonthLabel(currentKey)}`,
-                        value: -fp.currentMonthMissingVariable,
+                        value: fc.currentMonthPendingNet,
                       },
                     ]
                   : []),
                 ...(Math.abs(between) >= 0.01
-                  ? [{ label: 'Resultado previsto dos meses entre um e outro', value: between }]
+                  ? [{ label: 'Entradas − contas dos meses entre um e outro', value: between }]
                   : []),
-                { label: `Saldo previsto no início de ${formatMonthLabel(summary.monthKey)}`, value: fp.openingBalance, strong: true },
-                ...(fp.monthInflows !== 0
-                  ? [{ label: 'Entradas e resgates previstos no mês', value: fp.monthInflows }]
+                {
+                  label: `Início de ${formatMonthLabel(summary.monthKey)}`,
+                  value: fc.openingBalance,
+                  strong: true,
+                },
+                ...(fc.monthInflows !== 0
+                  ? [{ label: 'Entradas e resgates previstos no mês', value: fc.monthInflows }]
                   : []),
-                { label: 'Contas obrigatórias do mês', value: -fp.monthMandatory },
-                ...(fp.monthVariable > 0
-                  ? [{ label: 'Gastos do dia a dia previstos no mês', value: -fp.monthVariable }]
+                { label: 'Contas obrigatórias do mês', value: -fc.monthMandatory },
+                ...(fc.monthVariable > 0
+                  ? [{ label: 'Gastos do dia a dia já lançados no mês', value: -fc.monthVariable }]
                   : []),
-                { label: `Sobra prevista no fim de ${formatMonthLabel(summary.monthKey)}`, value: fp.projectedEndOfMonth, strong: true },
+                {
+                  label: `Sobra com o que está lançado`,
+                  value: fc.projectedEndOfMonth,
+                  strong: true,
+                },
+                ...(estimatedEnd !== null && estimatedSpending > 0
+                  ? [
+                      {
+                        label: `Gastos do dia a dia estimados até o fim de ${formatMonthLabel(summary.monthKey)}`,
+                        value: -estimatedSpending,
+                        estimate: true,
+                      },
+                      { label: 'Sobra estimada', value: estimatedEnd, strong: true, estimate: true },
+                    ]
+                  : []),
               ];
               return (
                 <ul className="mt-1 space-y-1">
                   {rows.map((r) => (
                     <li
                       key={r.label}
-                      className={`flex justify-between gap-3 ${r.strong ? 'border-t border-hairline pt-1 font-semibold text-ink' : ''}`}
+                      className={`flex justify-between gap-3 ${r.strong ? 'border-t border-hairline pt-1 font-semibold' : ''} ${
+                        r.estimate ? 'italic text-amber-bill' : r.strong ? 'text-ink' : ''
+                      }`}
                     >
                       <span>{r.label}</span>
                       <span className="font-mono-num shrink-0">
+                        {r.estimate ? '≈ ' : ''}
                         {r.value > 0 && !r.strong ? '+' : ''}
                         {formatBRL(r.value, hideValues)}
                       </span>
@@ -492,21 +539,6 @@ export function HomeView({
               );
             })()}
           </details>
-        )}
-        {isFutureMonth && futureVariable > 0 && (
-          <p className="mt-2.5 border-t border-hairline pt-2 text-[11px] text-ink-secondary">
-            Já desconta{' '}
-            <strong className="font-mono-num text-ink">
-              {formatBRL(futureVariable, hideValues)}
-            </strong>{' '}
-            de gastos livres
-            {(futureProjection?.estimatedVariable ?? 0) <= 0
-              ? ' já lançados'
-              : variableSpending.source === 'history'
-              ? `, pela sua média ${variableSpending.months === 1 ? 'do último mês' : `dos últimos ${variableSpending.months} meses`}`
-                : ', pelo ritmo do mês atual'}
-            .
-          </p>
         )}
       </section>
 

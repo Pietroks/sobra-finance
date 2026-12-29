@@ -214,6 +214,12 @@ export function FinanceApp() {
     [state, monthKey, variableSpending]
   );
 
+  // Mesma projeção sem a estimativa de gastos do dia a dia: só o que está lançado (valor "certo")
+  const futureProjectionCertain = useMemo(
+    () => (state ? computeFutureProjection(state, monthKey, getMonthKey(), 0) : null),
+    [state, monthKey]
+  );
+
   // Resumo sempre ancorado no mês atual para a aba Investir (evita mudar meta ao navegar meses)
   const currentMonthSummary = useMemo(
     () => (state ? computeMonthlySummary(state, getMonthKey(), true) : null),
@@ -1144,6 +1150,7 @@ export function FinanceApp() {
             onSaveToReserve={handleSaveToReserve}
             summary={summary}
             futureProjection={futureProjection}
+            futureProjectionCertain={futureProjectionCertain}
             variableSpending={variableSpending}
             monthTransactions={monthTransactions}
             overdueItems={overdueItems}
