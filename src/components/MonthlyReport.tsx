@@ -93,7 +93,7 @@ export function MonthlyReport() {
   const { closing, prevClosing, cats, freeSpent, mandatoryPlanned, mandatoryPaid, goals, biggest } = data;
   const budget = state.variableBudget ?? 0;
   const maxCat = Math.max(1, ...cats.map((c) => Math.max(c.value, c.prev)));
-  const net = closing.income - closing.spent;
+  const net = closing.income - closing.spent - closing.saved;
   const pctChange = (now: number, before: number) =>
     before > 0 ? Math.round(((now - before) / before) * 100) : null;
 
@@ -145,7 +145,7 @@ export function MonthlyReport() {
           { k: 'Entrou', v: closing.income, p: prevClosing.income, cls: 'text-mint' },
           { k: 'Gastou', v: closing.spent, p: prevClosing.spent, cls: 'text-coral' },
           { k: 'Guardou', v: closing.saved, p: prevClosing.saved, cls: 'text-amber-bill' },
-          { k: 'Resultado', v: net, p: prevClosing.income - prevClosing.spent, cls: net >= 0 ? 'text-mint' : 'text-coral' },
+          { k: 'Sobrou depois de guardar', v: net, p: prevClosing.income - prevClosing.spent - prevClosing.saved, cls: net >= 0 ? 'text-mint' : 'text-coral' },
         ].map((c) => {
           const ch = pctChange(c.v, c.p);
           return (
