@@ -19,6 +19,7 @@ import {
   formatCurrencyMask,
   formatMonthLabel,
   formatShortDate,
+  getMonthKey,
   getTodayISO,
   numberToCurrencyMask,
   parseBRLInput,
@@ -381,7 +382,7 @@ export function HomeView({
             className="min-h-[44px] min-w-0 text-left"
           >
             <span className="block truncate text-[11px] font-medium text-ink-secondary">
-              {isCurrentMonth ? shortAccountLabel : isFutureMonth ? 'Saldo ant.' : 'Entradas'}
+              {isCurrentMonth ? shortAccountLabel : isFutureMonth ? 'Início do mês' : 'Entradas'}
             </span>
             <span className="font-mono-num mt-0.5 block whitespace-nowrap text-xs font-bold text-ink sm:text-[13px]">
               {formatBRL(
@@ -432,6 +433,65 @@ export function HomeView({
             </strong>{' '}
             de entradas previstas a receber neste mês.
           </p>
+        )}
+        {isFutureMonth && futureProjection && (
+          <details className="mt-2.5 border-t border-hairline pt-2 text-[11px] text-ink-secondary">
+            <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold text-ink">
+              Como chegamos nesse valor
+            </summary>
+            {(() => {
+              const fp = futureProjection;
+              const currentKey = getMonthKey();
+              const between = Number((fp.openingBalance - fp.currentMonthEnd).toFixed(2));
+              const rows: { label: string; value: number; strong?: boolean }[] = [
+                { label: 'Saldo em conta hoje', value: fp.todayBalance },
+                ...(fp.currentMonthPendingNet !== 0
+                  ? [
+                      {
+                        label: `Entradas − contas que ainda faltam em ${formatMonthLabel(currentKey)}`,
+                        value: fp.currentMonthPendingNet,
+                      },
+                    ]
+                  : []),
+                ...(fp.currentMonthMissingVariable > 0
+                  ? [
+                      {
+                        label: `Gastos do dia a dia previstos até o fim de ${formatMonthLabel(currentKey)}`,
+                        value: -fp.currentMonthMissingVariable,
+                      },
+                    ]
+                  : []),
+                ...(Math.abs(between) >= 0.01
+                  ? [{ label: 'Resultado previsto dos meses entre um e outro', value: between }]
+                  : []),
+                { label: `Saldo previsto no início de ${formatMonthLabel(summary.monthKey)}`, value: fp.openingBalance, strong: true },
+                ...(fp.monthInflows !== 0
+                  ? [{ label: 'Entradas e resgates previstos no mês', value: fp.monthInflows }]
+                  : []),
+                { label: 'Contas obrigatórias do mês', value: -fp.monthMandatory },
+                ...(fp.monthVariable > 0
+                  ? [{ label: 'Gastos do dia a dia previstos no mês', value: -fp.monthVariable }]
+                  : []),
+                { label: `Sobra prevista no fim de ${formatMonthLabel(summary.monthKey)}`, value: fp.projectedEndOfMonth, strong: true },
+              ];
+              return (
+                <ul className="mt-1 space-y-1">
+                  {rows.map((r) => (
+                    <li
+                      key={r.label}
+                      className={`flex justify-between gap-3 ${r.strong ? 'border-t border-hairline pt-1 font-semibold text-ink' : ''}`}
+                    >
+                      <span>{r.label}</span>
+                      <span className="font-mono-num shrink-0">
+                        {r.value > 0 && !r.strong ? '+' : ''}
+                        {formatBRL(r.value, hideValues)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              );
+            })()}
+          </details>
         )}
         {isFutureMonth && futureVariable > 0 && (
           <p className="mt-2.5 border-t border-hairline pt-2 text-[11px] text-ink-secondary">

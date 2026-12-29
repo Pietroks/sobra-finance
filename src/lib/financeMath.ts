@@ -272,6 +272,14 @@ export function dailyAllowance(
 export interface FutureMonthProjection {
   estimatedVariable: number; // gastos livres estimados (além dos já lançados) descontados neste mês
   openingBalance: number;
+  // Detalhamento para explicar o número ao usuário
+  todayBalance: number; // saldo em conta hoje
+  currentMonthPendingNet: number; // entradas − contas que ainda faltam no mês atual
+  currentMonthMissingVariable: number; // gastos livres previstos até o fim do mês atual
+  currentMonthEnd: number; // saldo previsto no fim do mês atual
+  monthInflows: number; // entradas e resgates previstos no mês consultado
+  monthMandatory: number; // contas obrigatórias do mês consultado
+  monthVariable: number; // gastos livres (lançados + estimados) do mês consultado
   availableAfterMandatory: number;
   projectedEndOfMonth: number;
 }
@@ -299,6 +307,10 @@ export function computeFutureProjection(
   let lastAvailable = carryBalance;
   let lastEnd = carryBalance;
   let lastEstimated = 0;
+  const currentMonthEnd = carryBalance;
+  let monthInflows = 0;
+  let monthMandatory = 0;
+  let monthVariable = 0;
 
   while (cursor <= targetMonthKey && steps < 36) {
     const mSummary = computeMonthlySummary(state, cursor);
@@ -316,6 +328,13 @@ export function computeFutureProjection(
     );
     lastEstimated = missingVariable(mSummary);
     lastEnd = Number((lastAvailable - mSummary.variableTotal - lastEstimated).toFixed(2));
+    monthInflows =
+      mSummary.incomeReceived +
+      mSummary.incomePending +
+      mSummary.transfersNet +
+      mSummary.transfersPendingNet;
+    monthMandatory = mSummary.mandatoryTotal;
+    monthVariable = mSummary.variableTotal + lastEstimated;
     carryBalance = lastEnd;
     if (cursor === targetMonthKey) break;
     cursor = shiftMonth(cursor, 1);
@@ -325,6 +344,15 @@ export function computeFutureProjection(
   return {
     estimatedVariable: Number(lastEstimated.toFixed(2)),
     openingBalance: Number(lastOpening.toFixed(2)),
+    todayBalance: Number(currentSummary.currentCashBalance.toFixed(2)),
+    currentMonthPendingNet: Number(
+      (currentSummary.projectedEndOfMonth - currentSummary.currentCashBalance).toFixed(2)
+    ),
+    currentMonthMissingVariable: Number(missingVariable(currentSummary).toFixed(2)),
+    currentMonthEnd: Number(currentMonthEnd.toFixed(2)),
+    monthInflows: Number(monthInflows.toFixed(2)),
+    monthMandatory: Number(monthMandatory.toFixed(2)),
+    monthVariable: Number(monthVariable.toFixed(2)),
     availableAfterMandatory: lastAvailable,
     projectedEndOfMonth: lastEnd,
   };
