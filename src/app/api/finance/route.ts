@@ -35,6 +35,8 @@ export async function GET() {
     accountName: user.accountName,
     initialBalance: user.initialBalance,
     balanceMonth,
+    variableBudget: user.variableBudget ?? null,
+    lastBankCheckAt: user.lastBankCheckAt ? user.lastBankCheckAt.toISOString() : null,
     monthlyBudgetAlertPercent: 75,
     bankSync: {
       bankName: 'C6 Bank',

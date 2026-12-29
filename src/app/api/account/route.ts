@@ -10,7 +10,12 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json();
-  const data: { accountName?: string; initialBalance?: number } = {};
+  const data: {
+    accountName?: string;
+    initialBalance?: number;
+    variableBudget?: number | null;
+    lastBankCheckAt?: Date;
+  } = {};
 
   if (typeof body.accountName === 'string' && body.accountName.trim()) {
     data.accountName = body.accountName.trim();
@@ -18,11 +23,24 @@ export async function PATCH(request: Request) {
   if (typeof body.initialBalance === 'number' && Number.isFinite(body.initialBalance)) {
     data.initialBalance = body.initialBalance;
   }
+  if (body.variableBudget === null) {
+    data.variableBudget = null;
+  } else if (
+    typeof body.variableBudget === 'number' &&
+    Number.isFinite(body.variableBudget) &&
+    body.variableBudget >= 0 &&
+    body.variableBudget <= 1_000_000
+  ) {
+    data.variableBudget = Number(body.variableBudget.toFixed(2));
+  }
+  if (body.bankChecked === true) {
+    data.lastBankCheckAt = new Date();
+  }
 
   const updated = await prisma.user.update({
     where: { id: session.userId },
     data,
-    select: { accountName: true, initialBalance: true },
+    select: { accountName: true, initialBalance: true, variableBudget: true, lastBankCheckAt: true },
   });
 
   return NextResponse.json(updated);

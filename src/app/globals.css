@@ -66,3 +66,30 @@
     transition-duration: 120ms !important;
   }
 }
+
+/* Relatório mensal: versão para imprimir / salvar em PDF */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body,
+  .report,
+  .report * {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border-color: #d4d4d4 !important;
+    box-shadow: none !important;
+  }
+  .report .bg-mint,
+  .report .bg-coral,
+  .report .bg-amber-bill,
+  .report [class*='bg-ink-muted'] {
+    background: #555555 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .report section {
+    break-inside: avoid;
+  }
+}

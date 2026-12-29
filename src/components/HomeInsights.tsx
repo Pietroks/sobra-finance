@@ -263,6 +263,12 @@ export function HomeInsights({ state, summary, health, hideValues, onSaveToReser
               ({formatBRL(closing.topCategory.amount, hideValues)}).
             </p>
           )}
+          <a
+            href={`/relatorio?mes=${prevMonth}`}
+            className="mt-2.5 flex h-11 items-center justify-center rounded-full border border-hairline bg-surface-elevated text-xs font-bold text-ink"
+          >
+            Ver relatório completo
+          </a>
         </section>
       )}
 

@@ -210,7 +210,7 @@ export function computeMonthlySummary(
 
 export interface VariableSpendingEstimate {
   monthly: number; // quanto costuma ir para gastos livres por mês
-  source: 'history' | 'current_month' | 'none';
+  source: 'history' | 'current_month' | 'none' | 'budget';
   months: number; // meses fechados usados na média
 }
 

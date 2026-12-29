@@ -13,6 +13,8 @@ import {
 } from '../lib/financeMath';
 import { FinancialHealth } from '../lib/health';
 import { HomeInsights } from './HomeInsights';
+import { BudgetCard } from './BudgetCard';
+import { BankCheckCard } from './BankCheckCard';
 import {
   dueDayInMonth,
   formatBRL,
@@ -33,6 +35,9 @@ interface HomeViewProps {
   futureProjection: FutureMonthProjection | null;
   futureProjectionCertain: FutureMonthProjection | null;
   variableSpending: VariableSpendingEstimate;
+  onUpdateAccountPrefs: (patch: { variableBudget?: number | null; bankChecked?: boolean }) => Promise<boolean>;
+  onUpdateInvestment: (id: string, patch: Partial<InvestmentItem>) => Promise<boolean>;
+  estimateInvestment: (inv: InvestmentItem) => number;
   monthTransactions: Transaction[];
   overdueItems: OverdueItem[];
   existingRuleIdsInMonth: Set<string>;
@@ -70,6 +75,9 @@ export function HomeView({
   futureProjection,
   futureProjectionCertain,
   variableSpending,
+  onUpdateAccountPrefs,
+  onUpdateInvestment,
+  estimateInvestment,
   monthTransactions,
   overdueItems,
   existingRuleIdsInMonth,
@@ -455,11 +463,13 @@ export function HomeView({
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-secondary">
               Se os gastos do dia a dia seguirem{' '}
-              {variableSpending.source === 'history'
-                ? variableSpending.months === 1
-                  ? 'o último mês'
-                  : `a média dos últimos ${variableSpending.months} meses`
-                : 'o ritmo deste mês'}{' '}
+              {variableSpending.source === 'budget'
+                ? 'o seu teto'
+                : variableSpending.source === 'history'
+                  ? variableSpending.months === 1
+                    ? 'o último mês'
+                    : `a média dos últimos ${variableSpending.months} meses`
+                  : 'o ritmo deste mês'}{' '}
               (~{formatBRL(variableSpending.monthly, hideValues)}/mês), a sobra fica em torno desse valor.
               {estimatedEnd < 0
                 ? ` Nesse ritmo faltariam ~${formatBRL(-estimatedEnd, hideValues)}: gaste menos ou planeje um resgate.`
@@ -580,12 +590,36 @@ export function HomeView({
       </section>
 
       {isCurrentMonth && (
+        <BudgetCard
+          budget={state.variableBudget}
+          summary={summary}
+          variableSpending={variableSpending}
+          hideValues={hideValues}
+          onSaveBudget={(v) => onUpdateAccountPrefs({ variableBudget: v })}
+        />
+      )}
+
+      {isCurrentMonth && (
         <HomeInsights
           state={state}
           summary={summary}
           health={health}
           hideValues={hideValues}
           onSaveToReserve={onSaveToReserve}
+        />
+      )}
+
+      {isCurrentMonth && (
+        <BankCheckCard
+          accountLabel={shortAccountLabel}
+          currentBalance={summary.currentCashBalance}
+          investments={state.investments}
+          estimatedValue={estimateInvestment}
+          lastBankCheckAt={state.lastBankCheckAt}
+          hideValues={hideValues}
+          onReconcileTodayBalance={onReconcileTodayBalance}
+          onUpdateInvestment={onUpdateInvestment}
+          onMarkChecked={() => onUpdateAccountPrefs({ bankChecked: true })}
         />
       )}
 

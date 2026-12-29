@@ -34,7 +34,7 @@ export async function GET(request: Request) {
 
   const users = await prisma.user.findMany({
     where: { notifyMode: { not: 'off' }, pushSubscriptions: { some: {} } },
-    select: { id: true, notifyMode: true },
+    select: { id: true, notifyMode: true, variableBudget: true, lastBankCheckAt: true },
   });
 
   let sent = 0;
@@ -100,6 +100,43 @@ export async function GET(request: Request) {
         });
         if (ok > 0) sent += 1;
       }
+    }
+  }
+
+  // Teto de gastos (75% e 100%) e conferência semanal com o banco (domingo)
+  const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+  for (const user of users) {
+    if (user.variableBudget && user.variableBudget > 0) {
+      const txs = await prisma.transaction.findMany({
+        where: { userId: user.id, monthKey, isPaid: true, kind: 'expense', isMandatory: false },
+        select: { amount: true, category: true, notes: true },
+      });
+      const spent = txs
+        .filter((t) => t.category !== 'investimento' && !(t.notes ?? '').startsWith('cofrinho:'))
+        .reduce((acc, t) => acc + t.amount, 0);
+      const pct = spent / user.variableBudget;
+      const level = pct >= 1 ? 'budget100' : pct >= 0.75 ? 'budget75' : null;
+      if (level && (await once(user.id, level, monthKey))) {
+        const ok = await sendPushToUser(user.id, {
+          title: level === 'budget100' ? 'Teto do dia a dia estourado' : 'Você já usou 75% do teto do mês',
+          body: `Gastos do dia a dia: ${brl.format(spent)} de ${brl.format(user.variableBudget)}.`,
+          url: '/',
+          tag: 'budget',
+        });
+        if (ok > 0) sent += 1;
+      }
+    }
+
+    const lastCheck = user.lastBankCheckAt ? user.lastBankCheckAt.getTime() : 0;
+    const staleDays = (Date.now() - lastCheck) / (24 * 60 * 60 * 1000);
+    if (weekday === 0 && staleDays >= 6 && (await once(user.id, 'bank_check', today))) {
+      const ok = await sendPushToUser(user.id, {
+        title: 'Hora de conferir com o banco',
+        body: 'Leva 1 minuto: copie o saldo da conta e dos investimentos para o Sobra ficar igual ao C6.',
+        url: '/',
+        tag: 'bank_check',
+      });
+      if (ok > 0) sent += 1;
     }
   }
 

@@ -17,6 +17,8 @@ model User {
   accountName      String          @default("C6 Bank (Principal)")
   initialBalance Float           @default(0)
   balanceMonth   String? // Mês (YYYY-MM) a partir do qual initialBalance vale como saldo de abertura
+  variableBudget  Float? // teto mensal de gastos do dia a dia
+  lastBankCheckAt DateTime? // última conferência de saldos com o banco
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   transactions   Transaction[]

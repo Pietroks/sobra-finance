@@ -99,6 +99,8 @@ export interface FinanceState {
   accountName: string;
   initialBalance: number; // Saldo de abertura da conta no início de balanceMonth
   balanceMonth?: string | null; // YYYY-MM em que o saldo de abertura vale
+  variableBudget?: number | null; // teto mensal de gastos do dia a dia
+  lastBankCheckAt?: string | null; // ISO da última conferência com o banco
   monthlyBudgetAlertPercent: number;
   transactions: Transaction[];
   recurringBills: RecurringBill[];

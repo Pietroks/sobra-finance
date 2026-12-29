@@ -192,6 +192,14 @@ export function SettingsView({
         </form>
       </section>
 
+      <a
+        href="/relatorio"
+        className="flex min-h-[48px] items-center justify-between rounded-2xl border border-hairline bg-surface px-4 text-sm font-bold text-ink"
+      >
+        Relatórios mensais
+        <span className="text-xs font-semibold text-mint">Abrir</span>
+      </a>
+
       <NotificationSettings />
 
       <section className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">

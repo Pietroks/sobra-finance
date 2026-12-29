@@ -17,6 +17,7 @@ import {
   computeFutureProjection,
   computeMonthlySummary,
   estimateVariableSpending,
+  VariableSpendingEstimate,
   getMonthTransactions,
   getOverdueMandatory,
   isBillActiveForMonth,
@@ -198,13 +199,43 @@ export function FinanceApp() {
   );
 
   // Média do que vai para gastos livres: sem isso, os meses futuros pareceriam sobrar mais
-  const variableSpending = useMemo(
-    () =>
-      state
-        ? estimateVariableSpending(state, getTodayISO())
-        : { monthly: 0, source: 'none' as const, months: 0 },
-    [state]
-  );
+  const variableSpending = useMemo<VariableSpendingEstimate>(() => {
+    if (!state) return { monthly: 0, source: 'none', months: 0 };
+    // Com teto definido, a previsão usa o teto (é o plano do usuário), não a média
+    if (state.variableBudget && state.variableBudget > 0) {
+      return { monthly: state.variableBudget, source: 'budget', months: 0 };
+    }
+    return estimateVariableSpending(state, getTodayISO());
+  }, [state]);
+
+  // Salva teto de gastos e/ou marca a conferência com o banco
+  async function handleUpdateAccountPrefs(patch: {
+    variableBudget?: number | null;
+    bankChecked?: boolean;
+  }): Promise<boolean> {
+    try {
+      const res = await fetch('/api/account', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error('failed');
+      const data = await res.json();
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              variableBudget: data.variableBudget ?? null,
+              lastBankCheckAt: data.lastBankCheckAt ?? prev.lastBankCheckAt ?? null,
+            }
+          : prev
+      );
+      return true;
+    } catch {
+      notifyError('Não foi possível salvar. Tente novamente.');
+      return false;
+    }
+  }
 
   const futureProjection = useMemo(
     () =>
@@ -1151,6 +1182,9 @@ export function FinanceApp() {
             summary={summary}
             futureProjection={futureProjection}
             futureProjectionCertain={futureProjectionCertain}
+            onUpdateAccountPrefs={handleUpdateAccountPrefs}
+            onUpdateInvestment={handleUpdateInvestment}
+            estimateInvestment={(inv) => estimatePortfolioYield(inv, rates).estimatedCurrentValue}
             variableSpending={variableSpending}
             monthTransactions={monthTransactions}
             overdueItems={overdueItems}
