@@ -27,8 +27,9 @@ export async function GET() {
       for (const a of accounts.results) {
         const acc: Any = { type: a.type, subtype: a.subtype, name: a.name, balance: a.balance, currency: a.currencyCode, creditData: a.creditData ?? null };
         try {
-          const tx = await pluggyGet<Page<Any>>(`/transactions?accountId=${a.id}&from=${from}&pageSize=200`);
-          acc.txTotal = tx.total ?? tx.results.length;
+          const tx = await pluggyGet<{ results: Any[]; next?: string | null }>(`/v2/transactions?accountId=${a.id}&dateFrom=${from}`);
+          acc.txTotal = tx.results.length;
+          acc.hasMore = Boolean(tx.next);
           acc.txSample = tx.results.slice(0, 40).map((t: Any) => ({
             date: String(t.date).slice(0, 10), description: t.description, amount: t.amount, type: t.type,
             category: t.category, categoryId: t.categoryId, status: t.status, operationType: t.operationType ?? null,
