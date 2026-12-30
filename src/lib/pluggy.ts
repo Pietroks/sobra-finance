@@ -1,0 +1,55 @@
+// Cliente mínimo da API da Pluggy (Open Finance) usando as credenciais pessoais do Pluggy Passport.
+// Variáveis: PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET, PLUGGY_ITEM_IDS (separados por vírgula).
+import { prisma } from '@/lib/prisma';
+
+const BASE = 'https://api.pluggy.ai';
+
+export function pluggyConfigured(): boolean {
+  return Boolean(process.env.PLUGGY_CLIENT_ID && process.env.PLUGGY_CLIENT_SECRET && process.env.PLUGGY_ITEM_IDS);
+}
+
+export function pluggyItemIds(): string[] {
+  return (process.env.PLUGGY_ITEM_IDS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+let cachedKey: { key: string; at: number } | null = null;
+
+async function apiKey(): Promise<string> {
+  if (cachedKey && Date.now() - cachedKey.at < 90 * 60 * 1000) return cachedKey.key;
+  const res = await fetch(`${BASE}/auth`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clientId: process.env.PLUGGY_CLIENT_ID, clientSecret: process.env.PLUGGY_CLIENT_SECRET }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error(`Pluggy auth falhou (${res.status})`);
+  const data = (await res.json()) as { apiKey: string };
+  cachedKey = { key: data.apiKey, at: Date.now() };
+  return data.apiKey;
+}
+
+export async function pluggyGet<T = unknown>(path: string): Promise<T> {
+  const key = await apiKey();
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { 'X-API-KEY': key },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!res.ok) throw new Error(`Pluggy ${path.split('?')[0]} falhou (${res.status})`);
+  return (await res.json()) as T;
+}
+
+// As credenciais são de uma pessoa: só o dono do app (primeira conta criada, ou PLUGGY_OWNER_EMAIL) usa a integração
+export async function isPluggyOwner(userId: string): Promise<boolean> {
+  const ownerEmail = process.env.PLUGGY_OWNER_EMAIL?.trim().toLowerCase();
+  if (ownerEmail) {
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    return u?.email.toLowerCase() === ownerEmail;
+  }
+  const first = await prisma.user.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true } });
+  return first?.id === userId;
+}
