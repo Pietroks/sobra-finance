@@ -4,19 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 import { ExpenseCategory, FinanceState, Transaction } from '../types/finance';
-import { computeMonthlySummary } from '../lib/financeMath';
+import { computeMonthlySummary, isFreeSpending } from '../lib/financeMath';
 import { CATEGORY_META, formatBRL, formatMonthLabel, getMonthKey, getTodayISO, shiftMonth } from '../lib/format';
 import { computeMonthClosing, isGoalInvestment } from '../lib/health';
 
-function isFree(t: Transaction): boolean {
-  return (
-    t.kind === 'expense' &&
-    t.isPaid &&
-    !t.isMandatory &&
-    t.category !== 'investimento' &&
-    !t.notes?.startsWith('cofrinho:')
-  );
-}
+const isFree = isFreeSpending;
 
 function spendingByCategory(txs: Transaction[], monthKey: string): Map<string, number> {
   const map = new Map<string, number>();

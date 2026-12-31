@@ -35,7 +35,9 @@ export interface SyncResult {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-function brDate(iso: string): string {
+export function brDate(iso: string): string {
+  // Data sem horário (meia-noite UTC) já é o dia certo: converter para Brasília jogaria para o dia anterior
+  if (/T00:00:00(\.000)?Z$/.test(iso)) return iso.slice(0, 10);
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
   return new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
@@ -69,7 +71,7 @@ export function mapCategory(pluggyCategory: string | null, amount: number): { ca
   return { category: 'outros', review: true };
 }
 
-function prettyTitle(description: string): string {
+export function prettyTitle(description: string): string {
   const d = description.trim().replace(/\s+/g, ' ');
   if (/^DEBITO DE CARTAO$/i.test(d)) return 'Compra no débito';
   if (/^PGTO FAT CARTAO/i.test(d)) return 'Pagamento da fatura';
@@ -111,12 +113,13 @@ export async function syncBank(userId: string): Promise<SyncResult> {
     user.bankSyncFrom ?? (user.lastBankCheckAt ? brDate(user.lastBankCheckAt.toISOString()) : today);
   const fetchFrom = addDays(syncFrom, -2);
 
-  const snapshot: BankSnapshot = { accountBalance: 0, cards: [], investments: [], itemUpdatedAt: null };
+  const snapshot: BankSnapshot = { accountBalance: 0, cards: [], investments: [], itemUpdatedAt: null, itemStatus: null };
   const bankTxs: BankTx[] = [];
 
   for (const itemId of pluggyItemIds()) {
     const item = await pluggyGet<Any>(`/items/${itemId}`);
     snapshot.itemUpdatedAt = item.lastUpdatedAt ?? null;
+    snapshot.itemStatus = item.status ?? null;
     const accounts = await pluggyGet<{ results: Any[] }>(`/accounts?itemId=${itemId}`);
     for (const a of accounts.results) {
       if (a.type === 'BANK') {
@@ -197,14 +200,16 @@ export async function syncBank(userId: string): Promise<SyncResult> {
     const isCardPayment = mapped.category === 'cartao' || /PGTO FAT CARTAO/i.test(bt.description);
     const isInvestment = mapped.category === 'investimento' || /CDB|APLICACAO|RESGATE/i.test(bt.description);
 
-    const candidates = pool.filter((t) => !usedIds.has(t.id) && t.kind === kind);
+    // Só lançamentos perto da janela sincronizada: os mais antigos já batiam com o banco
+    const candidates = pool.filter((t) => !usedIds.has(t.id) && t.kind === kind && t.date >= addDays(syncFrom, -3));
     const score = (t: (typeof pool)[number]) => daysBetween(t.date, bt.date);
     const pick = (list: typeof candidates) => list.sort((a, b) => score(a) - score(b))[0];
 
     // 1) mesmo valor, até 3 dias de diferença (lançamento manual ou conta já lançada)
     let match = pick(candidates.filter((t) => Math.abs(t.amount - amount) < 0.01 && score(t) <= 3));
-    // 2) conta prevista não paga (fatura, resgate planejado, salário previsto): valor parecido, até 7 dias
-    if (!match) {
+    // 2) previsto não pago com valor que costuma variar (fatura, resgate planejado, salário): até 7 dias.
+    //    Gastos comuns só ligam com valor exato (passo 1), para não marcar a conta errada como paga.
+    if (!match && (isCardPayment || isInvestment || kind === 'income')) {
       match = pick(
         candidates.filter(
           (t) =>

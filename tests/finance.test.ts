@@ -44,11 +44,9 @@ const state = (o: Partial<FinanceState> = {}): FinanceState => ({
   accountName: 'C',
   initialBalance: 1000,
   balanceMonth: '2026-10',
-  monthlyBudgetAlertPercent: 75,
   transactions: [],
   recurringBills: [],
   investments: [],
-  bankSync: { bankName: 'C6', mode: 'manual' },
   updatedAt: '',
   ...o,
 });

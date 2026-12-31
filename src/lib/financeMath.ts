@@ -214,7 +214,8 @@ export interface VariableSpendingEstimate {
   months: number; // meses fechados usados na média
 }
 
-function isFreeSpending(t: Transaction): boolean {
+/** Gasto do dia a dia: saída paga, não obrigatória, que não é aporte/cofrinho. Única definição usada no app. */
+export function isFreeSpending(t: Pick<Transaction, 'kind' | 'isPaid' | 'isMandatory' | 'category' | 'notes'>): boolean {
   return (
     t.kind === 'expense' &&
     t.isPaid &&

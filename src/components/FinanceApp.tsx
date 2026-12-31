@@ -695,7 +695,15 @@ export function FinanceApp() {
   }
 
   async function handleImportCsvTransactions(incoming: Transaction[]): Promise<boolean> {
-    return incoming.length === 0 ? true : handleSaveTransactions(incoming);
+    // Com o banco conectado, o período sincronizado já vem do banco: importar o CSV duplicaria
+    const syncFrom = state?.bank?.configured ? state.bank.syncFrom : null;
+    const rows = syncFrom ? incoming.filter((t) => t.date < syncFrom) : incoming;
+    if (syncFrom && rows.length < incoming.length) {
+      notifyInfo(
+        `${incoming.length - rows.length} lançamento(s) a partir de ${syncFrom.slice(8, 10)}/${syncFrom.slice(5, 7)} foram ignorados: eles já vêm da sincronização com o banco.`
+      );
+    }
+    return rows.length === 0 ? true : handleSaveTransactions(rows);
   }
 
   /** Exclui no servidor na hora e oferece desfazer, que recria o item com o mesmo id. */

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { addDays, buildDuePayload, getDueItems, sendPushToUser, todayInBrazil } from '@/lib/push';
 import { computeMonthClosing } from '@/lib/health';
 import { getPluggyOwnerId, pluggyConfigured } from '@/lib/pluggy';
+import { isFreeSpending } from '@/lib/financeMath';
 import { syncBank } from '@/lib/bankSync';
 import { dueDayInMonth, formatMonthLabel, shiftMonth } from '@/lib/format';
 import type { Transaction } from '@/types/finance';
@@ -56,6 +57,14 @@ export async function GET(request: Request) {
       } catch (error) {
         console.error('bank sync (cron)', error);
         bankSync = { error: String(error) };
+        if (await once(ownerId, 'bank_error', today)) {
+          await sendPushToUser(ownerId, {
+            title: 'Não consegui falar com o banco',
+            body: 'A sincronização com o C6 falhou hoje. Se continuar, confira a conexão no Pluggy Passport.',
+            url: '/',
+            tag: 'bank_error',
+          });
+        }
       }
     }
   }
@@ -137,10 +146,10 @@ export async function GET(request: Request) {
     if (user.variableBudget && user.variableBudget > 0) {
       const txs = await prisma.transaction.findMany({
         where: { userId: user.id, monthKey, isPaid: true, kind: 'expense', isMandatory: false },
-        select: { amount: true, category: true, notes: true },
+        select: { amount: true, category: true, notes: true, kind: true, isPaid: true, isMandatory: true },
       });
       const spent = txs
-        .filter((t) => t.category !== 'investimento' && !(t.notes ?? '').startsWith('cofrinho:'))
+        .filter((t) => isFreeSpending({ ...t, kind: t.kind as 'expense', category: t.category as 'outros', notes: t.notes ?? undefined }))
         .reduce((acc, t) => acc + t.amount, 0);
       const pct = spent / user.variableBudget;
       const level = pct >= 1 ? 'budget100' : pct >= 0.75 ? 'budget75' : null;

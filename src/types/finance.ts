@@ -89,14 +89,6 @@ export interface MarketRates {
   source: 'bcb_live' | 'fallback';
 }
 
-export interface BankSyncConfig {
-  bankName: string;
-  mode: 'manual' | 'pluggy_ready';
-  pluggyClientId?: string;
-  pluggyItemId?: string;
-  lastSyncAt?: string;
-}
-
 export interface BankCardSnapshot {
   used: number; // fatura em aberto (total usado do limite)
   limit: number;
@@ -110,6 +102,7 @@ export interface BankSnapshot {
   cards: BankCardSnapshot[];
   investments: { name: string; type: string; net: number; gross: number; applied: number | null; rate: number | null }[];
   itemUpdatedAt?: string | null;
+  itemStatus?: string | null; // UPDATED = ok; outros (LOGIN_ERROR, OUTDATED...) pedem reconectar no Pluggy
 }
 
 export interface BankState {
@@ -125,11 +118,9 @@ export interface FinanceState {
   balanceMonth?: string | null; // YYYY-MM em que o saldo de abertura vale
   variableBudget?: number | null; // teto mensal de gastos do dia a dia
   lastBankCheckAt?: string | null; // ISO da última conferência com o banco
-  monthlyBudgetAlertPercent: number;
   transactions: Transaction[];
   recurringBills: RecurringBill[];
   investments: InvestmentItem[];
-  bankSync: BankSyncConfig;
   bank?: BankState | null;
   updatedAt: string;
 }

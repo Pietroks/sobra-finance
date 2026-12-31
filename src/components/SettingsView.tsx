@@ -362,14 +362,21 @@ export function SettingsView({
               <h2 className="text-sm font-bold text-ink">Importação do banco (C6 e outros)</h2>
             </div>
             <span className="rounded-full bg-amber-bill/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-bill">
-              Via CSV
+              {state.bank?.configured ? 'Open Finance' : 'Via CSV'}
             </span>
           </div>
-          <p className="text-xs leading-relaxed text-ink-secondary">
-            Exporte o extrato ou fatura em CSV pelo app do seu banco e importe na aba{' '}
-            <strong className="text-ink">Movimentos</strong>. Conexão bancária automática pelo Open
-            Finance chegará em breve.
-          </p>
+          {state.bank?.configured ? (
+            <p className="text-xs leading-relaxed text-ink-secondary">
+              Conectado pelo Open Finance (Pluggy). O app busca conta, fatura e investimentos todo dia às 8h, ou na
+              hora pelo botão <strong className="text-ink">Sincronizar</strong> no Início. Não importe CSV do mesmo
+              período: os movimentos já vêm do banco.
+            </p>
+          ) : (
+            <p className="text-xs leading-relaxed text-ink-secondary">
+              Exporte o extrato ou fatura em CSV pelo app do seu banco e importe na aba{' '}
+              <strong className="text-ink">Movimentos</strong>.
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5 p-4">

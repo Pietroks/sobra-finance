@@ -38,11 +38,6 @@ export async function GET() {
     balanceMonth,
     variableBudget: user.variableBudget ?? null,
     lastBankCheckAt: user.lastBankCheckAt ? user.lastBankCheckAt.toISOString() : null,
-    monthlyBudgetAlertPercent: 75,
-    bankSync: {
-      bankName: 'C6 Bank',
-      mode: pluggyConfigured() ? 'pluggy_ready' : 'manual',
-    },
     bank: (await isPluggyOwner(user.id)) && pluggyConfigured()
       ? {
           configured: true,

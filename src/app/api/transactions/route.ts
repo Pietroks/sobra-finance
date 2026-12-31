@@ -54,6 +54,16 @@ export async function POST(request: Request) {
       )
     );
 
+    // Movimento do banco restaurado: sai da lista de ignorados
+    const restoredBankIds = rows.map((r: { bankTxId?: string }) => r.bankTxId).filter(Boolean) as string[];
+    if (restoredBankIds.length) {
+      const u = await prisma.user.findUnique({ where: { id: userId }, select: { bankIgnoredIds: true } });
+      await prisma.user.update({
+        where: { id: userId },
+        data: { bankIgnoredIds: (u?.bankIgnoredIds ?? []).filter((id) => !restoredBankIds.includes(id)) },
+      });
+    }
+
     const [transactions, bills] = await prisma.$transaction([
       prisma.transaction.createManyAndReturn({ data: rows }),
       prisma.recurringBill.createManyAndReturn({ data: newBill ? [newBill] : [] }),

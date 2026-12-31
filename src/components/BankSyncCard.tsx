@@ -111,6 +111,16 @@ export function BankSyncCard({
         </button>
       </div>
       {message && <p className="mt-2 text-[11px] leading-relaxed text-ink-secondary">{message}</p>}
+      {snap?.itemStatus && snap.itemStatus !== 'UPDATED' && snap.itemStatus !== 'UPDATING' && (
+        <p className="mt-2 rounded-xl border border-coral/40 bg-coral/10 p-2.5 text-[11px] leading-relaxed text-ink">
+          A conexão com o banco precisa de atenção (status: {snap.itemStatus}). Abra o Pluggy Passport e reconecte o C6.
+        </p>
+      )}
+      {snap?.itemUpdatedAt && (
+        <p className="mt-1 text-[10px] text-ink-muted">
+          Dados do banco de {new Date(snap.itemUpdatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+        </p>
+      )}
 
       {card && (
         <button

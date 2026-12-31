@@ -68,6 +68,9 @@ export function transactionData(tx: any, userId: string, recurringRuleId: string
     installmentTotal: tx.installmentTotal ? Number(tx.installmentTotal) : null,
     notes: tx.notes ? String(tx.notes) : null,
     source: String(tx.source || 'manual'),
+    // Ao desfazer a exclusão de um movimento do banco, ele volta ligado ao mesmo movimento
+    ...(tx.restoreId && typeof tx.bankTxId === 'string' && tx.bankTxId ? { bankTxId: tx.bankTxId } : {}),
+    needsReview: Boolean(tx.needsReview),
   };
 }
 
