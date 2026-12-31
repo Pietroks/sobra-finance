@@ -327,8 +327,10 @@ export async function syncBank(userId: string): Promise<SyncResult> {
       const parts = inv.bankInvestmentIds.map((id) => byId.get(id)).filter(Boolean) as BankSnapshot['investments'];
       if (parts.length === 0) continue; // ids sumiram do banco: não zera o investimento por engano
       const net = r2(parts.reduce((s, p) => s + p.net, 0));
-      if (Math.abs(net - inv.currentValue) >= 0.01 || inv.startDate !== today) {
-        await prisma.investment.update({ where: { id: inv.id }, data: { currentValue: net, startDate: today } });
+      // A base do rendimento estimado é o dia em que o banco informou o valor (a Pluggy atualiza 1x por dia)
+      const asOf = snapshot.itemUpdatedAt ? brDate(snapshot.itemUpdatedAt) : today;
+      if (Math.abs(net - inv.currentValue) >= 0.01 || inv.startDate !== asOf) {
+        await prisma.investment.update({ where: { id: inv.id }, data: { currentValue: net, startDate: asOf } });
         result.investmentsUpdated += 1;
       }
     }
