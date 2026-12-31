@@ -25,6 +25,7 @@ interface BankSyncCardProps {
   hideValues: boolean;
   onSync: () => Promise<string | null>;
   onSetCategory: (txId: string, category: ExpenseCategory) => Promise<boolean>;
+  onLinkInvestment: (bankId: string, investmentId: string | null) => Promise<string | null>;
 }
 
 function timeAgo(iso: string | null): string {
@@ -47,6 +48,7 @@ export function BankSyncCard({
   hideValues,
   onSync,
   onSetCategory,
+  onLinkInvestment,
 }: BankSyncCardProps) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -77,6 +79,16 @@ export function BankSyncCard({
 
   const appInvestTotal = investments.reduce((s, i) => s + estimatedValue(i), 0);
   const bankInvestTotal = snap?.investments.reduce((s, i) => s + i.net, 0) ?? 0;
+  // Investimentos com saldo no banco (os zerados são aplicações já resgatadas)
+  const activeBankInv = snap?.investments.filter((i) => i.net > 0 && i.id) ?? [];
+  const linkedTo = (bankId: string) => investments.find((inv) => inv.bankInvestmentIds?.includes(bankId))?.id ?? '';
+  const unlinkedCount = activeBankInv.filter((i) => !linkedTo(i.id)).length;
+
+  async function link(bankId: string, investmentId: string) {
+    setBusy(true);
+    setMessage(await onLinkInvestment(bankId, investmentId || null));
+    setBusy(false);
+  }
 
   async function sync() {
     setBusy(true);
@@ -226,22 +238,47 @@ export function BankSyncCard({
             onClick={() => setShowInv((v) => !v)}
             className="flex min-h-[44px] w-full items-center justify-between text-xs"
           >
-            <span className="font-semibold text-ink">Investimentos no banco: {formatBRL(bankInvestTotal, hideValues)}</span>
+            <span className="font-semibold text-ink">
+              Investimentos no banco: {formatBRL(bankInvestTotal, hideValues)}
+              {unlinkedCount > 0 && <span className="ml-1.5 text-amber-bill">• {unlinkedCount} sem ligar</span>}
+            </span>
             <span className="text-ink-secondary">no app: {formatBRL(appInvestTotal, hideValues)}</span>
           </button>
           {showInv && (
-            <ul className="space-y-1 text-[11px]">
-              {snap.investments.map((i, idx) => (
-                <li key={`${i.name}-${idx}`} className="flex justify-between gap-3">
-                  <span className="truncate text-ink-secondary">
-                    {i.name}
-                    {i.applied ? ` (aplicado ${formatBRL(i.applied, hideValues)})` : ''}
-                  </span>
-                  <span className="font-mono-num shrink-0 text-ink">{formatBRL(i.net, hideValues)}</span>
-                </li>
-              ))}
-              <li className="pt-1 text-ink-muted">Valores líquidos para resgate (já sem IR).</li>
-            </ul>
+            <div className="space-y-2 text-[11px]">
+              <p className="text-ink-muted">
+                Ligue cada aplicação do banco ao investimento do app. Na sincronização, o valor do app passa a ser a soma
+                líquida (já sem IR) das aplicações ligadas.
+              </p>
+              <ul className="space-y-2">
+                {activeBankInv.map((i) => (
+                  <li key={i.id} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0">
+                      <span className="block truncate text-ink">{i.name}</span>
+                      <span className="text-ink-muted">
+                        {formatBRL(i.net, hideValues)}
+                        {i.applied ? ` • aplicado ${formatBRL(i.applied, hideValues)}` : ''}
+                        {i.rate ? ` • ${i.rate}% CDI` : ''}
+                      </span>
+                    </span>
+                    <select
+                      aria-label={`Ligar ${i.name} de ${formatBRL(i.net)} a um investimento do app`}
+                      value={linkedTo(i.id)}
+                      disabled={busy}
+                      onChange={(e) => void link(i.id, e.target.value)}
+                      className="h-11 max-w-[45%] shrink-0 rounded-full border border-hairline bg-surface px-3 text-xs text-ink"
+                    >
+                      <option value="">Não ligar</option>
+                      {investments.map((inv) => (
+                        <option key={inv.id} value={inv.id}>
+                          {inv.name}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       )}

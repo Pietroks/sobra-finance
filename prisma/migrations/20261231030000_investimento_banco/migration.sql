@@ -1,0 +1,1 @@
+ALTER TABLE "Investment" ADD COLUMN IF NOT EXISTS "bankInvestmentIds" TEXT[] DEFAULT ARRAY[]::TEXT[];

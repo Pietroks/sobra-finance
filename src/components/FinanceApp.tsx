@@ -220,9 +220,28 @@ export function FinanceApp() {
       if (data.linked) parts.push(`${data.linked} já lançado${data.linked > 1 ? 's' : ''} conferido${data.linked > 1 ? 's' : ''}`);
       if (data.billsPaid) parts.push(`${data.billsPaid} conta${data.billsPaid > 1 ? 's' : ''} marcada${data.billsPaid > 1 ? 's' : ''} como paga${data.billsPaid > 1 ? 's' : ''}`);
       if (data.faturaUpdated) parts.push('fatura atualizada');
+      if (data.investmentsUpdated) parts.push(`${data.investmentsUpdated} investimento${data.investmentsUpdated > 1 ? 's' : ''} com o valor do banco`);
       const head = parts.length ? `Pronto: ${parts.join(', ')}.` : 'Tudo igual ao banco, nada novo.';
       const adj = Math.abs(data.balanceAdjust ?? 0) >= 0.01 ? ` Saldo ajustado em ${formatBRL(data.balanceAdjust)} para bater com o banco.` : '';
       return head + adj;
+    } catch {
+      return 'Sem conexão. Tente de novo.';
+    }
+  }
+
+  // Liga uma aplicação do banco a um investimento do app e já sincroniza o valor
+  async function handleLinkBankInvestment(bankId: string, investmentId: string | null): Promise<string | null> {
+    try {
+      const res = await fetch('/api/bank/investments', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bankId, investmentId }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        return data.error ?? 'Não foi possível ligar o investimento.';
+      }
+      return await handleSyncBank();
     } catch {
       return 'Sem conexão. Tente de novo.';
     }
@@ -1212,6 +1231,7 @@ export function FinanceApp() {
             futureProjectionCertain={futureProjectionCertain}
             onUpdateAccountPrefs={handleUpdateAccountPrefs}
             onSyncBank={handleSyncBank}
+            onLinkBankInvestment={handleLinkBankInvestment}
             onSetCategory={(id, category) => handleUpdateTransaction(id, { category, needsReview: false })}
             onUpdateInvestment={handleUpdateInvestment}
             estimateInvestment={(inv) => estimatePortfolioYield(inv, rates).estimatedCurrentValue}

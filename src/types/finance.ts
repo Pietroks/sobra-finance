@@ -79,6 +79,7 @@ export interface InvestmentItem {
   targetAmount?: number | null; // Meta do cofrinho (ex: TV R$ 3.000)
   monthlyGoal?: number | null; // Quanto pretende guardar por mês (opcional)
   notes?: string;
+  bankInvestmentIds?: string[]; // ids dos investimentos no banco somados neste item
 }
 
 export interface MarketRates {
@@ -100,7 +101,7 @@ export interface BankCardSnapshot {
 export interface BankSnapshot {
   accountBalance: number;
   cards: BankCardSnapshot[];
-  investments: { name: string; type: string; net: number; gross: number; applied: number | null; rate: number | null }[];
+  investments: { id: string; name: string; type: string; net: number; gross: number; applied: number | null; rate: number | null; dueDate?: string | null }[];
   itemUpdatedAt?: string | null;
   itemStatus?: string | null; // UPDATED = ok; outros (LOGIN_ERROR, OUTDATED...) pedem reconectar no Pluggy
 }

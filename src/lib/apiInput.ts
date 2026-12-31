@@ -94,5 +94,9 @@ export function investmentData(body: any, userId: string, todayIso: string) {
     targetAmount: positiveOrNull(body.targetAmount),
     monthlyGoal: positiveOrNull(body.monthlyGoal),
     notes: body.notes ? String(body.notes) : null,
+    // Desfazer exclusão: volta ligado aos mesmos investimentos do banco
+    ...(body.restoreId && Array.isArray(body.bankInvestmentIds)
+      ? { bankInvestmentIds: body.bankInvestmentIds.filter((x: unknown) => typeof x === 'string').slice(0, 50) as string[] }
+      : {}),
   };
 }

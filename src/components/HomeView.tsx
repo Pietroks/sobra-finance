@@ -39,6 +39,7 @@ interface HomeViewProps {
   onUpdateAccountPrefs: (patch: { variableBudget?: number | null; bankChecked?: boolean }) => Promise<boolean>;
   onSyncBank: () => Promise<string | null>;
   onSetCategory: (txId: string, category: ExpenseCategory) => Promise<boolean>;
+  onLinkBankInvestment: (bankId: string, investmentId: string | null) => Promise<string | null>;
   onUpdateInvestment: (id: string, patch: Partial<InvestmentItem>) => Promise<boolean>;
   estimateInvestment: (inv: InvestmentItem) => number;
   monthTransactions: Transaction[];
@@ -81,6 +82,7 @@ export function HomeView({
   onUpdateAccountPrefs,
   onSyncBank,
   onSetCategory,
+  onLinkBankInvestment,
   onUpdateInvestment,
   estimateInvestment,
   monthTransactions,
@@ -623,6 +625,7 @@ export function HomeView({
           hideValues={hideValues}
           onSync={onSyncBank}
           onSetCategory={onSetCategory}
+          onLinkInvestment={onLinkBankInvestment}
         />
       )}
 

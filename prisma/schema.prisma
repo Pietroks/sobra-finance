@@ -98,6 +98,7 @@ model Investment {
   targetAmount   Float?
   monthlyGoal    Float?
   notes          String?
+  bankInvestmentIds String[] @default([]) // investimentos do banco (Open Finance) somados neste item
   createdAt      DateTime @default(now())
 
   @@index([userId])

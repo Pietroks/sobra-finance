@@ -31,6 +31,7 @@ export interface SyncResult {
   balanceAdjust: number;
   toReview: number;
   accountBalance: number;
+  investmentsUpdated: number;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -166,6 +167,8 @@ export async function syncBank(userId: string): Promise<SyncResult> {
       const inv = await pluggyGet<{ results: Any[] }>(`/investments?itemId=${itemId}`);
       for (const i of inv.results) {
         snapshot.investments.push({
+          id: String(i.id),
+          dueDate: i.dueDate ? brDate(String(i.dueDate)) : null,
           name: String(i.name ?? '').trim(),
           type: String(i.subtype ?? i.type ?? ''),
           net: r2(Number(i.amountWithdrawal ?? i.balance ?? 0)),
@@ -187,7 +190,7 @@ export async function syncBank(userId: string): Promise<SyncResult> {
   const materialized = new Set(user.transactions.filter((t) => t.recurringRuleId).map((t) => `${t.recurringRuleId}|${t.monthKey}`));
 
   const ops: Prisma.PrismaPromise<unknown>[] = [];
-  const result: SyncResult = { created: 0, linked: 0, billsPaid: 0, faturaUpdated: false, balanceAdjust: 0, toReview: 0, accountBalance: snapshot.accountBalance };
+  const result: SyncResult = { created: 0, linked: 0, billsPaid: 0, faturaUpdated: false, balanceAdjust: 0, toReview: 0, accountBalance: snapshot.accountBalance, investmentsUpdated: 0 };
 
   const fresh = bankTxs
     .filter((t) => t.date >= syncFrom && !known.has(t.id) && !ignored.has(t.id) && t.amount !== 0)
@@ -309,6 +312,24 @@ export async function syncBank(userId: string): Promise<SyncResult> {
       if (value !== null && value > 0 && Math.abs(target.amount - value) >= 0.01) {
         await prisma.transaction.update({ where: { id: target.id }, data: { amount: value } });
         result.faturaUpdated = true;
+      }
+    }
+  }
+
+  // ---------- Investimentos ligados: valor líquido igual ao do banco ----------
+  // Só mexe nos itens que o usuário ligou a investimentos do banco; o resto continua como estava.
+  if (snapshot.investments.length > 0) {
+    const byId = new Map(snapshot.investments.map((i) => [i.id, i]));
+    const linked = await prisma.investment.findMany({
+      where: { userId, NOT: { bankInvestmentIds: { isEmpty: true } } },
+    });
+    for (const inv of linked) {
+      const parts = inv.bankInvestmentIds.map((id) => byId.get(id)).filter(Boolean) as BankSnapshot['investments'];
+      if (parts.length === 0) continue; // ids sumiram do banco: não zera o investimento por engano
+      const net = r2(parts.reduce((s, p) => s + p.net, 0));
+      if (Math.abs(net - inv.currentValue) >= 0.01 || inv.startDate !== today) {
+        await prisma.investment.update({ where: { id: inv.id }, data: { currentValue: net, startDate: today } });
+        result.investmentsUpdated += 1;
       }
     }
   }
