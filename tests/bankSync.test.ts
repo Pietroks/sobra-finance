@@ -31,3 +31,16 @@ describe('bankSync helpers', () => {
     expect(prettyTitle('Pix enviado para MULTI')).toBe('Pix enviado para MULTI');
   });
 });
+
+import { describeSync } from '../src/hooks/useBankActions';
+
+describe('resumo da sincronização', () => {
+  it('descreve o que mudou', () => {
+    expect(describeSync({ created: 1, linked: 2 })).toBe('Pronto: 1 novo, 2 já lançados conferidos.');
+    expect(describeSync({ billsPaid: 1, faturaUpdated: true, investmentsUpdated: 3 })).toBe(
+      'Pronto: 1 conta marcada como paga, fatura atualizada, 3 investimentos com o valor do banco.'
+    );
+    expect(describeSync({})).toBe('Tudo igual ao banco, nada novo.');
+    expect(describeSync({ balanceAdjust: -1.17 })).toContain('Saldo ajustado em');
+  });
+});

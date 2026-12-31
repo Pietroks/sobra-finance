@@ -1,8 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Home, ListOrdered, Plus, RotateCcw, TrendingUp, User, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActiveTab,
   FinanceState,
@@ -12,7 +11,7 @@ import {
   Transaction,
   TransactionKind,
 } from '../types/finance';
-import { createId, dueDateISO, formatBRL, formatMonthLabel, getMonthKey, getTodayISO, shiftMonth } from '../lib/format';
+import { createId, dueDateISO, formatBRL, formatMonthLabel, getMonthKey, getTodayISO } from '../lib/format';
 import {
   computeFutureProjection,
   computeMonthlySummary,
@@ -23,17 +22,15 @@ import {
   isBillActiveForMonth,
 } from '../lib/financeMath';
 import { fetchMarketRates } from '../lib/bcbRates';
+import { computeHealthForState, computePlanBaseline, type PlanBaseline } from '../lib/planning';
 import { matchPlannedMovement } from '../lib/plannedMovement';
 import { estimatePortfolioYield } from '../lib/investmentResearch';
-import {
-  computeFinancialHealth,
-  futureInstallmentDebt,
-  isCardCollateral,
-  isGoalInvestment,
-  mainReserveInvestment,
-  weightedAppliedAt,
-} from '../lib/health';
+import { mainReserveInvestment, weightedAppliedAt } from '../lib/health';
 import { MonthSelector } from './MonthSelector';
+import { BottomNav } from './BottomNav';
+import { ErrorBanner, InfoBanner, UndoToast } from './AppToasts';
+import { useFeedback } from '../hooks/useFeedback';
+import { useBankActions } from '../hooks/useBankActions';
 import { HomeView } from './HomeView';
 import { AuthScreen } from './AuthScreen';
 import type { TransactionFilterMode } from './TransactionsView';
@@ -64,11 +61,6 @@ interface AuthUser {
   hasRecoveryCode?: boolean;
 }
 
-interface PendingUndo {
-  label: string;
-  undo: () => void;
-}
-
 const PRIVACY_STORAGE_KEY = 'sobra_hide_values_v1';
 
 export function FinanceApp() {
@@ -85,11 +77,19 @@ export function FinanceApp() {
   const [quickAddKind, setQuickAddKind] = useState<TransactionKind>('expense');
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [hideValues, setHideValues] = useState(false);
-  const [errorToast, setErrorToast] = useState<string | null>(null);
-  const [infoToast, setInfoToast] = useState<{ text: string; targetMonth?: string } | null>(null);
   const [busyPayIds, setBusyPayIds] = useState<Set<string>>(() => new Set());
-  const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
-  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const {
+    errorToast,
+    setErrorToast,
+    infoToast,
+    setInfoToast,
+    pendingUndo,
+    notifyError,
+    notifyInfo,
+    offerUndo,
+    handleUndo,
+    clearUndo,
+  } = useFeedback();
 
   const [rates, setRates] = useState<MarketRates>({
     selic: 13.75,
@@ -98,37 +98,6 @@ export function FinanceApp() {
     updatedAt: new Date().toISOString(),
     source: 'fallback',
   });
-
-  function notifyError(message: string) {
-    setErrorToast(message);
-    setTimeout(() => setErrorToast((curr) => (curr === message ? null : curr)), 5000);
-  }
-
-  function notifyInfo(text: string, targetMonth?: string) {
-    setInfoToast({ text, targetMonth });
-    setTimeout(() => setInfoToast((curr) => (curr?.text === text ? null : curr)), 7000);
-  }
-
-  // A ação já foi gravada no servidor quando o "Desfazer" aparece: fechar o app não perde nada
-  function offerUndo(entry: PendingUndo) {
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    setPendingUndo(entry);
-    undoTimerRef.current = setTimeout(() => {
-      undoTimerRef.current = null;
-      setPendingUndo(null);
-    }, 5000);
-  }
-
-  function handleUndo() {
-    if (undoTimerRef.current) {
-      clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = null;
-    }
-    if (pendingUndo) {
-      pendingUndo.undo();
-      setPendingUndo(null);
-    }
-  }
 
   const loadFinanceData = useCallback(async () => {
     setLoadError(null);
@@ -208,44 +177,7 @@ export function FinanceApp() {
     return estimateVariableSpending(state, getTodayISO());
   }, [state]);
 
-  // Busca no banco (Open Finance) os movimentos, a fatura e o saldo
-  async function handleSyncBank(): Promise<string | null> {
-    try {
-      const res = await fetch('/api/bank/sync', { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) return data.error ?? 'Não foi possível sincronizar agora.';
-      await loadFinanceData();
-      const parts: string[] = [];
-      if (data.created) parts.push(`${data.created} novo${data.created > 1 ? 's' : ''}`);
-      if (data.linked) parts.push(`${data.linked} já lançado${data.linked > 1 ? 's' : ''} conferido${data.linked > 1 ? 's' : ''}`);
-      if (data.billsPaid) parts.push(`${data.billsPaid} conta${data.billsPaid > 1 ? 's' : ''} marcada${data.billsPaid > 1 ? 's' : ''} como paga${data.billsPaid > 1 ? 's' : ''}`);
-      if (data.faturaUpdated) parts.push('fatura atualizada');
-      if (data.investmentsUpdated) parts.push(`${data.investmentsUpdated} investimento${data.investmentsUpdated > 1 ? 's' : ''} com o valor do banco`);
-      const head = parts.length ? `Pronto: ${parts.join(', ')}.` : 'Tudo igual ao banco, nada novo.';
-      const adj = Math.abs(data.balanceAdjust ?? 0) >= 0.01 ? ` Saldo ajustado em ${formatBRL(data.balanceAdjust)} para bater com o banco.` : '';
-      return head + adj;
-    } catch {
-      return 'Sem conexão. Tente de novo.';
-    }
-  }
-
-  // Liga uma aplicação do banco a um investimento do app e já sincroniza o valor
-  async function handleLinkBankInvestment(bankId: string, investmentId: string | null): Promise<string | null> {
-    try {
-      const res = await fetch('/api/bank/investments', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bankId, investmentId }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        return data.error ?? 'Não foi possível ligar o investimento.';
-      }
-      return await handleSyncBank();
-    } catch {
-      return 'Sem conexão. Tente de novo.';
-    }
-  }
+  const { syncBank: handleSyncBank, linkBankInvestment: handleLinkBankInvestment } = useBankActions(loadFinanceData);
 
   // Salva teto de gastos e/ou marca a conferência com o banco
   async function handleUpdateAccountPrefs(patch: {
@@ -297,53 +229,29 @@ export function FinanceApp() {
   );
 
   // Base do plano de investimentos: média dos próximos 6 meses (o mês atual pode estar quase todo pago)
-  const planBaseline = useMemo(() => {
-    if (!state) return { mandatory: 0, surplus: 0, income: 0, incomeMandatory: 0 };
-    const current = getMonthKey();
-    let mandatorySum = 0;
-    const mandatories: number[] = [];
-    const incomes: number[] = [];
-    for (let i = 1; i <= 6; i += 1) {
-      const s = computeMonthlySummary(state, shiftMonth(current, i));
-      mandatorySum += s.mandatoryTotal;
-      const income = s.incomeReceived + s.incomePending;
-      if (income > 0) {
-        mandatories.push(s.mandatoryTotal);
-        incomes.push(income);
-      }
-    }
-    const avg = (arr: number[]) => (arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : 0);
-    const income = avg(incomes);
-    const incomeMandatory = avg(mandatories); // fixas só nos meses com renda
-    return {
-      mandatory: Number((mandatorySum / 6).toFixed(2)),
-      surplus: Number((income > 0 ? income - incomeMandatory - variableSpending.monthly : 0).toFixed(2)),
-      income: Number(income.toFixed(2)),
-      incomeMandatory: Number(incomeMandatory.toFixed(2)),
-    };
-  }, [state, variableSpending]);
+  const planBaseline = useMemo<PlanBaseline>(
+    () =>
+      state
+        ? computePlanBaseline(state, getMonthKey(), variableSpending.monthly)
+        : { mandatory: 0, surplus: 0, income: 0, incomeMandatory: 0 },
+    [state, variableSpending]
+  );
 
   // Índice de saúde financeira (usa os valores estimados de hoje dos investimentos)
-  const health = useMemo(() => {
-    if (!state || !currentMonthSummary) return null;
-    const liquidReserve = state.investments
-      .filter(
-        (i) =>
-          !isGoalInvestment(i) &&
-          !isCardCollateral(i) &&
-          (i.liquidity === 'imediata_d0' || i.liquidity === 'd1')
-      )
-      .reduce((s, i) => s + estimatePortfolioYield(i, rates).estimatedCurrentValue, 0);
-    return computeFinancialHealth({
-      liquidReserve,
-      reserveBaseMandatory: planBaseline.mandatory || currentMonthSummary.mandatoryTotal,
-      typicalMandatory: planBaseline.incomeMandatory,
-      typicalVariable: variableSpending.monthly,
-      typicalIncome: planBaseline.income,
-      typicalSurplus: planBaseline.surplus,
-      debtTotal: futureInstallmentDebt(state, getMonthKey()) + currentMonthSummary.overdueTotal,
-    });
-  }, [state, rates, planBaseline, currentMonthSummary, variableSpending]);
+  const health = useMemo(
+    () =>
+      state && currentMonthSummary
+        ? computeHealthForState({
+            state,
+            rates,
+            baseline: planBaseline,
+            currentMonthSummary,
+            currentMonthKey: getMonthKey(),
+            variableMonthly: variableSpending.monthly,
+          })
+        : null,
+    [state, rates, planBaseline, currentMonthSummary, variableSpending]
+  );
 
   const existingRuleIdsInMonth = useMemo(() => {
     return new Set(
@@ -1119,9 +1027,7 @@ export function FinanceApp() {
   }
 
   async function handleLogout() {
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
-    undoTimerRef.current = null;
-    setPendingUndo(null);
+    clearUndo();
     await fetch('/api/auth/logout', { method: 'POST' });
     setUser(null);
     setState(null);
@@ -1176,48 +1082,23 @@ export function FinanceApp() {
       />
 
       {(errorToast || loadError) && (
-        <div
-          role="alert"
-          className="mx-auto mt-3 flex max-w-md items-center justify-between gap-2 px-5"
-        >
-          <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-coral/35 bg-coral/10 px-3.5 py-2 text-xs font-semibold text-coral">
-            <span>{errorToast || loadError}</span>
-            <button
-              type="button"
-              onClick={() => {
-                setErrorToast(null);
-                setLoadError(null);
-              }}
-              className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full hover:bg-coral/15"
-              aria-label="Fechar aviso de erro"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+        <ErrorBanner
+          message={(errorToast || loadError) as string}
+          onClose={() => {
+            setErrorToast(null);
+            setLoadError(null);
+          }}
+        />
       )}
 
       {infoToast && (
-        <div
-          role="status"
-          className="mx-auto mt-3 flex max-w-md items-center justify-between gap-2 px-4"
-        >
-          <div className="flex w-full items-center justify-between gap-2 rounded-2xl border border-mint/35 bg-mint/10 px-3.5 py-2.5 text-xs font-semibold text-mint">
-            <span className="min-w-0">{infoToast.text}</span>
-            {infoToast.targetMonth && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (infoToast.targetMonth) setMonthKey(infoToast.targetMonth);
-                  setInfoToast(null);
-                }}
-                className="h-9 shrink-0 whitespace-nowrap rounded-full bg-mint px-3 text-[11px] font-bold text-obsidian"
-              >
-                Ver {formatMonthLabel(infoToast.targetMonth)}
-              </button>
-            )}
-          </div>
-        </div>
+        <InfoBanner
+          toast={infoToast}
+          onGoToMonth={(target) => {
+            setMonthKey(target);
+            setInfoToast(null);
+          }}
+        />
       )}
 
       <main className="mx-auto max-w-md px-4 pt-4">
@@ -1387,129 +1268,21 @@ export function FinanceApp() {
         )}
       </main>
 
-      {/* Toast "Desfazer" para exclusões (5s) */}
-      {pendingUndo && (
-        <div
-          role="status"
-          className="fixed bottom-24 left-0 right-0 z-40 mx-auto max-w-md px-5"
-        >
-          <div className="flex items-center justify-between gap-3 rounded-2xl border border-hairline-strong bg-surface-elevated px-4 py-2.5 shadow-2xl">
-            <span className="truncate text-xs font-semibold text-ink">{pendingUndo.label}</span>
-            <button
-              type="button"
-              onClick={handleUndo}
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-mint px-3.5 text-xs font-bold text-obsidian"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Desfazer
-            </button>
-          </div>
-        </div>
-      )}
+      {pendingUndo && <UndoToast pending={pendingUndo} onUndo={handleUndo} />}
 
-      <nav
-        aria-label="Navegação principal"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-hairline bg-obsidian/95 backdrop-blur-md safe-bottom"
-      >
-        <div className="mx-auto grid max-w-md grid-cols-5 items-center px-1 pt-2">
-          <button
-            type="button"
-            aria-current={activeTab === 'home' ? 'page' : undefined}
-            onClick={() => setActiveTab('home')}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 whitespace-nowrap text-[10px] font-semibold transition sm:text-[11px] ${
-              activeTab === 'home' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <Home className={`h-5 w-5 ${activeTab === 'home' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`} />
-            <span>Início</span>
-            <span
-              className={`h-1 w-1 rounded-full ${
-                activeTab === 'home' ? 'bg-mint' : 'bg-transparent'
-              }`}
-            />
-          </button>
-
-          <button
-            type="button"
-            aria-current={activeTab === 'movements' ? 'page' : undefined}
-            onClick={() => {
-              setTxFilter('all');
-              setActiveTab('movements');
-            }}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 whitespace-nowrap text-[10px] font-semibold transition sm:text-[11px] ${
-              activeTab === 'movements' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <ListOrdered
-              className={`h-5 w-5 ${activeTab === 'movements' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`}
-            />
-            <span>Movimentos</span>
-            <span
-              className={`h-1 w-1 rounded-full ${
-                activeTab === 'movements' ? 'bg-mint' : 'bg-transparent'
-              }`}
-            />
-          </button>
-
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingTx(null);
-                setQuickAddKind('expense');
-                setQuickAddOpen(true);
-              }}
-              className="flex h-12 w-12 items-center justify-center rounded-full bg-mint text-obsidian transition hover:brightness-105 active:scale-95"
-              aria-label="Novo lançamento"
-            >
-              <Plus className="h-6 w-6 stroke-[2.6]" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            aria-current={activeTab === 'investments' ? 'page' : undefined}
-            onClick={() => {
-              setInvestSubTab('suggestions');
-              setActiveTab('investments');
-            }}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 whitespace-nowrap text-[10px] font-semibold transition sm:text-[11px] ${
-              activeTab === 'investments' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <TrendingUp
-              className={`h-5 w-5 ${
-                activeTab === 'investments' ? 'stroke-[2.3]' : 'stroke-[1.8]'
-              }`}
-            />
-            <span>Investir</span>
-            <span
-              className={`h-1 w-1 rounded-full ${
-                activeTab === 'investments' ? 'bg-mint' : 'bg-transparent'
-              }`}
-            />
-          </button>
-
-          <button
-            type="button"
-            aria-current={activeTab === 'settings' ? 'page' : undefined}
-            onClick={() => setActiveTab('settings')}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 whitespace-nowrap text-[10px] font-semibold transition sm:text-[11px] ${
-              activeTab === 'settings' ? 'text-ink' : 'text-ink-secondary hover:text-ink'
-            }`}
-          >
-            <User
-              className={`h-5 w-5 ${activeTab === 'settings' ? 'stroke-[2.3]' : 'stroke-[1.8]'}`}
-            />
-            <span>Conta</span>
-            <span
-              className={`h-1 w-1 rounded-full ${
-                activeTab === 'settings' ? 'bg-mint' : 'bg-transparent'
-              }`}
-            />
-          </button>
-        </div>
-      </nav>
+      <BottomNav
+        activeTab={activeTab}
+        onSelect={(tab) => {
+          if (tab === 'movements') setTxFilter('all');
+          if (tab === 'investments') setInvestSubTab('suggestions');
+          setActiveTab(tab);
+        }}
+        onNewEntry={() => {
+          setEditingTx(null);
+          setQuickAddKind('expense');
+          setQuickAddOpen(true);
+        }}
+      />
 
       {quickAddOpen && (
         <QuickAddModal

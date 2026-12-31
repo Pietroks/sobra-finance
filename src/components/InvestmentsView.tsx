@@ -3,18 +3,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
-  Lock,
   Pencil,
   PiggyBank,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
-import { InvestmentItem, InvestmentType, LiquidityTier, MarketRates } from '../types/finance';
+import {
+  InvestmentItem,
+  InvestmentType,
+  LiquidityTier,
+  MarketRates,
+} from '../types/finance';
 import {
   createId,
   formatBRL,
@@ -25,8 +27,12 @@ import {
   numberToCurrencyMask,
   parseBRLInput,
 } from '../lib/format';
-import { weightedAppliedAt } from '../lib/health';
-import { AnnualBoxes } from './AnnualBoxes';
+import { buildInvestmentPatch, parseCdiInput } from '../lib/investmentMovements';
+
+import { InvestmentPlanTab } from './InvestmentPlanTab';
+import { InvestmentAddForm } from './InvestmentAddForm';
+import { useInvestmentAddForm } from '../hooks/useInvestmentAddForm';
+import { InvestmentSimulatorTab } from './InvestmentSimulatorTab';
 import {
   buildPersonalizedPlan,
   estimatePortfolioYield,
@@ -53,13 +59,6 @@ interface InvestmentsViewProps {
   onRefreshRates: () => Promise<void>;
 }
 
-const HORIZON_OPTIONS = [
-  { days: 30, label: '30 dias' },
-  { days: 90, label: '3 meses' },
-  { days: 180, label: '6 meses' },
-  { days: 365, label: '1 ano' },
-];
-
 export function InvestmentsView({
   investments,
   rates,
@@ -84,17 +83,32 @@ export function InvestmentsView({
   );
   const [simDays, setSimDays] = useState(180);
 
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [addMode, setAddMode] = useState<'investment' | 'goal'>('investment');
-  const [name, setName] = useState('');
-  const [institution, setInstitution] = useState('');
-  const [type, setType] = useState<InvestmentType>('cdb_liquidez');
-  const [amountStr, setAmountStr] = useState('');
-  const [targetAmountStr, setTargetAmountStr] = useState('');
-  const [monthlyGoalStr, setMonthlyGoalStr] = useState('');
-  const [cdiPctStr, setCdiPctStr] = useState('100');
-  const [liquidity, setLiquidity] = useState<LiquidityTier>('imediata_d0');
-  const [isTaxFree, setIsTaxFree] = useState(false);
+  const addForm = useInvestmentAddForm();
+  const {
+    showAddForm,
+    setShowAddForm,
+    addMode,
+    setAddMode,
+    name,
+    setName,
+    institution,
+    setInstitution,
+    type,
+    setType,
+    amountStr,
+    setAmountStr,
+    targetAmountStr,
+    setTargetAmountStr,
+    monthlyGoalStr,
+    setMonthlyGoalStr,
+    cdiPctStr,
+    setCdiPctStr,
+    liquidity,
+    setLiquidity,
+    isTaxFree,
+    setIsTaxFree,
+    setInvError,
+  } = addForm;
 
   const [editingInvId, setEditingInvId] = useState<string | null>(null);
   const [editInvMode, setEditInvMode] = useState<'deposit' | 'withdraw' | 'balance' | 'details'>(
@@ -112,7 +126,6 @@ export function InvestmentsView({
   const [editIsTaxFree, setEditIsTaxFree] = useState(false);
   const [editTargetStr, setEditTargetStr] = useState('');
   const [editMonthlyStr, setEditMonthlyStr] = useState('');
-  const [invError, setInvError] = useState<string | null>(null);
   const [editInvError, setEditInvError] = useState<string | null>(null);
   const [savingInv, setSavingInv] = useState(false);
 
@@ -280,17 +293,7 @@ export function InvestmentsView({
         setEditInvError('Informe o nome do investimento.');
         return;
       }
-      const parsedCdi = Number(editCdiPctStr.replace(',', '.'));
-      const safeCdi =
-        editType === 'poupanca'
-          ? null
-          : Number.isFinite(parsedCdi) && parsedCdi > 0
-            ? parsedCdi
-            : 100;
-      const computedRateLabel =
-        editType === 'poupanca'
-          ? 'Poupança'
-          : `${String(safeCdi ?? 100).replace('.', ',')}% CDI`;
+      const { cdi: safeCdi, rateLabel: computedRateLabel } = parseCdiInput(editCdiPctStr, editType === 'poupanca');
       const targetVal = editTargetStr.trim() ? parseBRLInput(editTargetStr) : 0;
       const monthlyVal = editMonthlyStr.trim() ? parseBRLInput(editMonthlyStr) : 0;
       const appliedVal =
@@ -354,31 +357,7 @@ export function InvestmentsView({
       }
       return;
     }
-    let patch: Partial<InvestmentItem>;
-    if (editInvMode === 'deposit') {
-      // Data média ponderada das aplicações: o dinheiro novo começa na faixa de IR de 22,5%
-      const today = getTodayISO();
-      const appliedAt = weightedAppliedAt(inv.appliedAt || inv.startDate || today, estVal, val, today);
-      patch = {
-        amountInvested: Number((inv.amountInvested + val).toFixed(2)),
-        currentValue: Number((estVal + val).toFixed(2)),
-        startDate: today,
-        appliedAt,
-      };
-    } else if (editInvMode === 'withdraw') {
-      // Reduz o valor aplicado na mesma proporção do resgate (mantém o lucro proporcional)
-      const share = estVal > 0 ? Math.min(1, val / estVal) : 1;
-      patch = {
-        amountInvested: Number(Math.max(0, inv.amountInvested * (1 - share)).toFixed(2)),
-        currentValue: Number(Math.max(0, estVal - val).toFixed(2)),
-        startDate: getTodayISO(),
-      };
-    } else {
-      patch = {
-        currentValue: val,
-        startDate: getTodayISO(),
-      };
-    }
+    const patch = buildInvestmentPatch(inv, editInvMode, val, estVal, getTodayISO());
     setSavingInv(true);
     const ok = await onUpdateInvestment(inv.id, patch);
     let accountOk = true;
@@ -516,279 +495,26 @@ export function InvestmentsView({
       </div>
 
       {subTab === 'suggestions' && (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-hairline bg-surface p-4">
-            <h2 className="text-sm font-bold text-ink">Plano sem prender seu dinheiro</h2>
-            <p className="mt-1 text-xs text-ink-secondary">
-              Meta de reserva líquida (6× obrigatórias):{' '}
-              <strong className="font-mono-num text-ink">
-                {formatBRL(plan.emergencyTarget, hideValues)}
-              </strong>
-            </p>
-            <p className="mt-0.5 text-[11px] text-ink-muted">
-              Base: média das obrigatórias dos próximos 6 meses (
-              {formatBRL(plan.baseMonthlyMandatory, hideValues)}/mês).
-              {plan.excludedNames.length > 0 &&
-                ` Não conta como reserva: ${plan.excludedNames.join(', ')} (garante o limite do cartão).`}
-            </p>
-
-            <div className="mt-4 divide-y divide-hairline">
-              {plan.recommendations.map((rec) => {
-                // Porcentagem real (pode passar de 100%); só a barra para no 100%
-                const pct =
-                  rec.targetAmount > 0
-                    ? Math.round((rec.currentProgress / rec.targetAmount) * 100)
-                    : 0;
-                const barPct = Math.min(100, Math.max(0, pct));
-                return (
-                  <div key={rec.step} className="py-3.5 first:pt-0 last:pb-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink-secondary">
-                          Passo {rec.step}
-                        </span>
-                        <h3 className="text-sm font-bold text-ink">{rec.title}</h3>
-                        <p className="text-xs font-semibold text-mint">{rec.subtitle}</p>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                          rec.status === 'concluido'
-                            ? 'bg-mint/15 text-mint'
-                            : rec.status === 'prioridade'
-                              ? 'bg-amber-bill/15 text-amber-bill'
-                              : 'bg-surface-elevated text-ink-secondary'
-                        }`}
-                      >
-                        {rec.status === 'concluido'
-                          ? 'Concluído'
-                          : rec.status === 'prioridade'
-                            ? 'Prioridade'
-                            : 'Depois'}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                      {rec.rationale}
-                    </p>
-                    <div className="mt-2.5">
-                      <div className="mb-1 flex justify-between text-[11px]">
-                        <span className="font-mono-num text-ink-secondary">
-                          {formatBRL(rec.currentProgress, hideValues)} /{' '}
-                          {formatBRL(rec.targetAmount, hideValues)}
-                        </span>
-                        <span className="font-mono-num font-bold text-ink">{pct}%</span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
-                        <div className="h-full rounded-full bg-mint" style={{ width: `${barPct}%` }} />
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <AnnualBoxes
-            investments={investments}
-            hideValues={hideValues}
-            estimatedValue={(inv) => yieldMap.get(inv.id)?.estimatedCurrentValue ?? inv.currentValue}
-            onAddInvestment={onAddInvestment}
-          />
-
-          <div className="space-y-2.5">
-            <h3 className="px-0.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-ink-secondary">
-              Opções líquidas pesquisadas
-            </h3>
-            <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
-              {RESEARCHED_INVESTMENTS.filter((o) => o.category !== 'referencia').map((opt) => {
-                const liq = LIQUIDITY_LABELS[opt.liquidity];
-                return (
-                  <div key={opt.id} className="p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-bold text-ink">{opt.name}</p>
-                        <p className="text-xs text-ink-secondary">{opt.institution}</p>
-                      </div>
-                      <span className="shrink-0 rounded-full border border-hairline bg-surface-elevated px-2.5 py-0.5 text-[10px] font-bold text-ink">
-                        {liq.short}
-                      </span>
-                    </div>
-
-                    <p className="mt-2 text-xs font-semibold text-mint">{opt.highlight}</p>
-
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {opt.fgcCovered && (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-hairline bg-surface-elevated px-2 py-0.5 text-[10px] font-semibold text-ink-secondary">
-                          <ShieldCheck className="h-3 w-3 text-mint" />
-                          FGC até R$ 250k
-                        </span>
-                      )}
-                      {opt.isTaxFree && (
-                        <span className="rounded-md bg-mint/15 px-2 py-0.5 text-[10px] font-bold text-mint">
-                          0% IR
-                        </span>
-                      )}
-                      {opt.lockupDays > 0 ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-bill/15 px-2 py-0.5 text-[10px] font-bold text-amber-bill">
-                          <Lock className="h-3 w-3" />
-                          Carência {opt.lockupDays}d
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-mint/10 px-2 py-0.5 text-[10px] font-bold text-mint">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Sem carência
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <p className="px-2 text-center text-[11px] text-ink-muted">
-            Conteúdo educacional para apoio à decisão. Confirme as taxas vigentes no app do banco
-            antes de aplicar.
-          </p>
-        </div>
+        <InvestmentPlanTab
+          plan={plan}
+          investments={investments}
+          yieldMap={yieldMap}
+          hideValues={hideValues}
+          onAddInvestment={onAddInvestment}
+        />
       )}
 
       {subTab === 'simulator' && (
-        <div className="space-y-4">
-          <div className="space-y-3 rounded-2xl border border-hairline bg-surface p-4">
-            <div>
-              <label
-                htmlFor="sim-amount"
-                className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-secondary"
-              >
-                Valor para simular (R$)
-              </label>
-              <div className="flex h-12 items-center gap-2 rounded-xl border border-hairline bg-obsidian px-4 focus-within:border-mint">
-                <span className="font-mono-num text-sm font-bold text-ink-muted">R$</span>
-                <input
-                  id="sim-amount"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="0,00"
-                  value={simAmountStr}
-                  onChange={(e) => setSimAmountStr(formatCurrencyMask(e.target.value))}
-                  className="font-mono-num w-full bg-transparent text-xl font-bold text-ink focus:outline-none"
-                />
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                {!hideValues && freeSurplusThisMonth > 100 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSimAmountStr(numberToCurrencyMask(Math.round(freeSurplusThisMonth)))
-                    }
-                    className="h-11 rounded-full bg-mint/15 px-3.5 text-xs font-bold text-mint"
-                  >
-                    Sobra ({formatBRL(Math.round(freeSurplusThisMonth))})
-                  </button>
-                )}
-                {[500, 1000, 5000].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setSimAmountStr(numberToCurrencyMask(v))}
-                    className="h-11 rounded-full border border-hairline bg-surface-elevated px-3.5 text-xs font-semibold text-ink-secondary hover:text-ink"
-                  >
-                    {formatBRL(v)}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <span className="mb-1.5 block text-[11px] font-medium text-ink-secondary">
-                Prazo pretendido
-              </span>
-              <div className="grid grid-cols-4 gap-1.5">
-                {HORIZON_OPTIONS.map((h) => (
-                  <button
-                    key={h.days}
-                    type="button"
-                    aria-pressed={simDays === h.days}
-                    onClick={() => setSimDays(h.days)}
-                    className={`h-11 whitespace-nowrap rounded-full px-1 text-[11px] font-bold transition sm:text-xs ${
-                      simDays === h.days
-                        ? 'bg-mint text-obsidian'
-                        : 'border border-hairline bg-obsidian text-ink-secondary'
-                    }`}
-                  >
-                    {h.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="divide-y divide-hairline overflow-hidden rounded-2xl border border-hairline bg-surface">
-            {simulationRows.map((row, idx) => (
-              <div
-                key={row.option.id}
-                className={`p-4 ${row.isLockedForHorizon ? 'opacity-45' : ''}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {idx === 0 && !row.isLockedForHorizon && (
-                        <span className="rounded-full bg-mint px-2 py-0.5 text-[10px] font-extrabold text-obsidian">
-                          MELHOR LÍQUIDO
-                        </span>
-                      )}
-                      {row.isLockedForHorizon && (
-                        <span className="rounded-full bg-amber-bill/15 px-2 py-0.5 text-[10px] font-bold text-amber-bill">
-                          CARÊNCIA {row.option.lockupDays}d
-                        </span>
-                      )}
-                      <p className="text-sm font-bold text-ink">{row.option.name}</p>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-ink-secondary">
-                      {row.option.institution}
-                    </p>
-                  </div>
-
-                  <div className="shrink-0 text-right">
-                    <p className="font-mono-num whitespace-nowrap text-sm font-bold text-mint">
-                      +{formatBRL(row.netProfit, hideValues)}
-                    </p>
-                    <p className="font-mono-num whitespace-nowrap text-[11px] text-ink-secondary">
-                      {formatBRL(row.netAmount, hideValues)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
-                  <div className="flex flex-wrap gap-x-3 gap-y-1">
-                    <span>
-                      Líquido a.a.:{' '}
-                      <strong className="font-mono-num text-ink">
-                        {formatPercent(row.effectiveAnnualNetRate)}
-                      </strong>
-                    </span>
-                    {row.irPaid > 0 && <span>IR: −{formatBRL(row.irPaid, hideValues)}</span>}
-                    {row.iofPaid > 0 && (
-                      <span className="text-amber-bill">
-                        IOF: −{formatBRL(row.iofPaid, hideValues)}
-                      </span>
-                    )}
-                    {row.option.isTaxFree && <span className="text-mint">Isento IR/IOF</span>}
-                  </div>
-                  {!row.isLockedForHorizon && row.option.category !== 'referencia' && (
-                    <button
-                      type="button"
-                      onClick={() => handlePrefillFromSimulator(row.option)}
-                      className="h-11 shrink-0 rounded-full border border-mint/35 bg-mint/10 px-3.5 text-xs font-bold text-mint hover:bg-mint/20"
-                    >
-                      + Carteira
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <InvestmentSimulatorTab
+          hideValues={hideValues}
+          freeSurplusThisMonth={freeSurplusThisMonth}
+          simAmountStr={simAmountStr}
+          setSimAmountStr={setSimAmountStr}
+          simDays={simDays}
+          setSimDays={setSimDays}
+          simulationRows={simulationRows}
+          handlePrefillFromSimulator={handlePrefillFromSimulator}
+        />
       )}
 
       {subTab === 'portfolio' && (
@@ -808,249 +534,7 @@ export function InvestmentsView({
           </div>
 
           {showAddForm && (
-            <form
-              onSubmit={handleSaveInvestment}
-              className="space-y-3 rounded-2xl border border-hairline bg-surface p-4"
-            >
-              <div className="grid grid-cols-2 gap-1.5 rounded-full border border-hairline bg-obsidian p-1">
-                <button
-                  type="button"
-                  aria-pressed={addMode === 'investment'}
-                  onClick={() => {
-                    setAddMode('investment');
-                    setInvError(null);
-                  }}
-                  className={`h-11 whitespace-nowrap rounded-full px-2 text-xs font-bold transition ${
-                    addMode === 'investment'
-                      ? 'bg-ink text-obsidian'
-                      : 'text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  Reserva / CDB
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={addMode === 'goal'}
-                  onClick={() => {
-                    setAddMode('goal');
-                    setInvError(null);
-                  }}
-                  className={`h-11 whitespace-nowrap rounded-full px-2 text-xs font-bold transition ${
-                    addMode === 'goal'
-                      ? 'bg-mint text-obsidian'
-                      : 'text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  Cofrinho / Meta
-                </button>
-              </div>
-
-              {invError && (
-                <p role="alert" className="text-xs font-semibold text-coral">
-                  {invError}
-                </p>
-              )}
-
-              <div>
-                <label htmlFor="inv-name" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                  {addMode === 'goal' ? 'Objetivo do cofrinho' : 'Nome do investimento'}
-                </label>
-                <input
-                  id="inv-name"
-                  type="text"
-                  placeholder={
-                    addMode === 'goal'
-                      ? 'Ex: TV Nova, Viagem, Celular...'
-                      : 'Ex: CDB Liquidez Diária, Limite Garantido...'
-                  }
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label htmlFor="inv-inst" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                    {addMode === 'goal' ? 'Onde fica guardado' : 'Banco / Corretora'}
-                  </label>
-                  <input
-                    id="inv-inst"
-                    type="text"
-                    placeholder={addMode === 'goal' ? 'Ex: C6 Carbon DI' : 'Ex: C6, Nubank, Sofisa'}
-                    value={institution}
-                    onChange={(e) => setInstitution(e.target.value)}
-                    className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-mint focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="inv-amount" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                    {addMode === 'goal' ? 'Já guardado (R$)' : 'Valor atual (R$)'}
-                  </label>
-                  <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
-                    <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
-                    <input
-                      id="inv-amount"
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="0,00"
-                      value={amountStr}
-                      onChange={(e) => setAmountStr(formatCurrencyMask(e.target.value))}
-                      required={addMode === 'investment'}
-                      className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {addMode === 'goal' ? (
-                <>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label htmlFor="inv-target" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                        Meta total (R$)
-                      </label>
-                      <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
-                        <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
-                        <input
-                          id="inv-target"
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="0,00"
-                          value={targetAmountStr}
-                          onChange={(e) => setTargetAmountStr(formatCurrencyMask(e.target.value))}
-                          className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label htmlFor="inv-monthly-goal" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                        Guardar / mês (opcional)
-                      </label>
-                      <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
-                        <span className="font-mono-num text-xs font-bold text-ink-muted">R$</span>
-                        <input
-                          id="inv-monthly-goal"
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="0,00"
-                          value={monthlyGoalStr}
-                          onChange={(e) => setMonthlyGoalStr(formatCurrencyMask(e.target.value))}
-                          className="font-mono-num w-full min-w-0 bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  <p className="text-[11px] leading-relaxed text-ink-secondary">
-                    Se preencher <strong className="text-ink">Guardar / mês</strong>, o cofrinho
-                    aparece no Início em <span className="font-semibold text-mint">Menta</span> para
-                    guardar em 1 toque — sem contar como conta obrigatória.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label htmlFor="inv-rate" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                        Rendimento
-                      </label>
-                      {type === 'poupanca' ? (
-                        <div className="flex h-11 items-center rounded-xl border border-hairline bg-obsidian/60 px-3 text-xs font-medium text-ink-secondary">
-                          Regra oficial da Poupança
-                        </div>
-                      ) : (
-                        <div className="flex h-11 items-center gap-1.5 rounded-xl border border-hairline bg-obsidian px-3 focus-within:border-mint">
-                          <input
-                            id="inv-rate"
-                            type="text"
-                            inputMode="decimal"
-                            placeholder="100"
-                            value={cdiPctStr}
-                            onChange={(e) =>
-                              setCdiPctStr(e.target.value.replace(/[^\d.,]/g, '').slice(0, 6))
-                            }
-                            className="font-mono-num w-full min-w-0 bg-transparent text-sm font-bold text-ink placeholder:text-ink-muted focus:outline-none"
-                          />
-                          <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-ink-muted">
-                            % do CDI
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <label htmlFor="inv-liq" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                        Resgate / Liquidez
-                      </label>
-                      <select
-                        id="inv-liq"
-                        value={liquidity}
-                        onChange={(e) => setLiquidity(e.target.value as LiquidityTier)}
-                        className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink focus:border-mint focus:outline-none"
-                      >
-                        <option value="imediata_d0">Liquidez Imediata (D+0)</option>
-                        <option value="d1">Resgate D+1</option>
-                        <option value="curto_6m">Curto Prazo (6m)</option>
-                        <option value="medio_12m">Médio Prazo (12m)</option>
-                        <option value="longo">Longo Prazo (+2a)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="flex items-end justify-between gap-2">
-                    <div className="flex-1">
-                      <label htmlFor="inv-type" className="mb-1 block text-[11px] font-medium text-ink-secondary">
-                        Tipo
-                      </label>
-                      <select
-                        id="inv-type"
-                        value={type}
-                        onChange={(e) => {
-                          const next = e.target.value as InvestmentType;
-                          setType(next);
-                          setIsTaxFree(next === 'lci_lca' || next === 'poupanca');
-                        }}
-                        className="h-11 w-full rounded-xl border border-hairline bg-obsidian px-3 text-xs text-ink"
-                      >
-                        <option value="cdb_liquidez">CDB Liquidez Diária</option>
-                        <option value="tesouro_selic">Tesouro Selic</option>
-                        <option value="lci_lca">LCI / LCA</option>
-                        <option value="conta_remunerada">Conta Remunerada</option>
-                        <option value="etf_rf">ETF Renda Fixa</option>
-                        <option value="poupanca">Poupança</option>
-                        <option value="outro">Outro</option>
-                      </select>
-                    </div>
-
-                    <label
-                      htmlFor="inv-taxfree"
-                      className="flex min-h-[44px] items-center gap-2 text-xs text-ink-secondary"
-                    >
-                      <input
-                        id="inv-taxfree"
-                        type="checkbox"
-                        checked={isTaxFree}
-                        onChange={(e) => setIsTaxFree(e.target.checked)}
-                        className="h-4 w-4 accent-mint"
-                      />
-                      Isento IR
-                    </label>
-                  </div>
-                </>
-              )}
-
-              <button
-                type="submit"
-                disabled={savingInv}
-                className="h-11 w-full rounded-full bg-mint text-xs font-bold text-obsidian disabled:opacity-60"
-              >
-                {savingInv
-                  ? 'Salvando...'
-                  : addMode === 'goal'
-                    ? 'Criar cofrinho'
-                    : 'Adicionar à carteira'}
-              </button>
-            </form>
+            <InvestmentAddForm form={addForm} savingInv={savingInv} onSubmit={handleSaveInvestment} />
           )}
 
           {investments.length === 0 ? (
