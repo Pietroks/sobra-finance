@@ -19,6 +19,10 @@ model User {
   balanceMonth   String? // Mês (YYYY-MM) a partir do qual initialBalance vale como saldo de abertura
   variableBudget  Float? // teto mensal de gastos do dia a dia
   lastBankCheckAt DateTime? // última conferência de saldos com o banco
+  bankSyncFrom    String? // YYYY-MM-DD: a sincronização só considera movimentos a partir desta data
+  bankLastSyncAt  DateTime?
+  bankSnapshot    Json? // cartão, investimentos e saldo vindos do banco na última sincronização
+  bankIgnoredIds  String[]  @default([]) // movimentos do banco que o usuário apagou (não reimportar)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   transactions   Transaction[]
@@ -46,10 +50,13 @@ model Transaction {
   installmentTotal   Int?
   notes              String?
   source             String   @default("manual") // "manual" | "c6_csv" | "pluggy"
+  bankTxId           String? // id do movimento no banco (Open Finance)
+  needsReview        Boolean  @default(false) // veio do banco sem categoria clara
   createdAt          DateTime @default(now())
 
   // Uma conta fixa só pode ter um lançamento por mês (evita pagar em dobro em dois aparelhos)
   @@unique([userId, recurringRuleId, monthKey])
+  @@unique([userId, bankTxId])
   @@index([userId, monthKey])
 }
 

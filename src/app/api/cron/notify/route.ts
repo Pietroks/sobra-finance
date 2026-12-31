@@ -2,8 +2,12 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { addDays, buildDuePayload, getDueItems, sendPushToUser, todayInBrazil } from '@/lib/push';
 import { computeMonthClosing } from '@/lib/health';
+import { getPluggyOwnerId, pluggyConfigured } from '@/lib/pluggy';
+import { syncBank } from '@/lib/bankSync';
 import { dueDayInMonth, formatMonthLabel, shiftMonth } from '@/lib/format';
 import type { Transaction } from '@/types/finance';
+
+export const maxDuration = 60;
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -31,6 +35,30 @@ export async function GET(request: Request) {
 
   const today = todayInBrazil();
   const tomorrow = addDays(today, 1);
+
+  // Sincroniza com o banco antes dos lembretes (contas pagas no banco não geram aviso)
+  let bankSync: unknown = null;
+  if (pluggyConfigured()) {
+    const ownerId = await getPluggyOwnerId();
+    if (ownerId) {
+      try {
+        const r = await syncBank(ownerId);
+        bankSync = r;
+        const pending = await prisma.transaction.count({ where: { userId: ownerId, needsReview: true } });
+        if (pending > 0 && r.toReview > 0 && (await once(ownerId, 'bank_review', today))) {
+          await sendPushToUser(ownerId, {
+            title: 'Compras para classificar',
+            body: `${pending} ${pending === 1 ? 'compra no débito veio' : 'compras no débito vieram'} do banco sem categoria. Toque para escolher.`,
+            url: '/',
+            tag: 'bank_review',
+          });
+        }
+      } catch (error) {
+        console.error('bank sync (cron)', error);
+        bankSync = { error: String(error) };
+      }
+    }
+  }
 
   const users = await prisma.user.findMany({
     where: { notifyMode: { not: 'off' }, pushSubscriptions: { some: {} } },
@@ -140,5 +168,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json(secret ? { ok: true, today, users: users.length, sent } : { ok: true });
+  return NextResponse.json(secret ? { ok: true, today, users: users.length, sent, bankSync } : { ok: true });
 }

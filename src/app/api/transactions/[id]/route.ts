@@ -35,6 +35,9 @@ export async function PATCH(
         : {}),
       ...(typeof body.category === 'string' ? { category: body.category } : {}),
       ...(typeof body.isMandatory === 'boolean' ? { isMandatory: body.isMandatory } : {}),
+      ...(typeof body.needsReview === 'boolean' ? { needsReview: body.needsReview } : {}),
+      // Escolher a categoria resolve a pendência "a classificar"
+      ...(typeof body.category === 'string' && body.needsReview === undefined ? { needsReview: false } : {}),
     },
   });
 
@@ -61,6 +64,11 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
+  // Movimento que veio do banco: lembra que foi apagado para a sincronização não trazer de novo
+  const existing = await prisma.transaction.findFirst({ where: { id, userId: session.userId }, select: { bankTxId: true } });
+  if (existing?.bankTxId) {
+    await prisma.user.update({ where: { id: session.userId }, data: { bankIgnoredIds: { push: existing.bankTxId } } });
+  }
   await prisma.transaction.deleteMany({
     where: { id, userId: session.userId },
   });

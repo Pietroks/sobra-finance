@@ -208,6 +208,26 @@ export function FinanceApp() {
     return estimateVariableSpending(state, getTodayISO());
   }, [state]);
 
+  // Busca no banco (Open Finance) os movimentos, a fatura e o saldo
+  async function handleSyncBank(): Promise<string | null> {
+    try {
+      const res = await fetch('/api/bank/sync', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return data.error ?? 'Não foi possível sincronizar agora.';
+      await loadFinanceData();
+      const parts: string[] = [];
+      if (data.created) parts.push(`${data.created} novo${data.created > 1 ? 's' : ''}`);
+      if (data.linked) parts.push(`${data.linked} já lançado${data.linked > 1 ? 's' : ''} conferido${data.linked > 1 ? 's' : ''}`);
+      if (data.billsPaid) parts.push(`${data.billsPaid} conta${data.billsPaid > 1 ? 's' : ''} marcada${data.billsPaid > 1 ? 's' : ''} como paga${data.billsPaid > 1 ? 's' : ''}`);
+      if (data.faturaUpdated) parts.push('fatura atualizada');
+      const head = parts.length ? `Pronto: ${parts.join(', ')}.` : 'Tudo igual ao banco, nada novo.';
+      const adj = Math.abs(data.balanceAdjust ?? 0) >= 0.01 ? ` Saldo ajustado em ${formatBRL(data.balanceAdjust)} para bater com o banco.` : '';
+      return head + adj;
+    } catch {
+      return 'Sem conexão. Tente de novo.';
+    }
+  }
+
   // Salva teto de gastos e/ou marca a conferência com o banco
   async function handleUpdateAccountPrefs(patch: {
     variableBudget?: number | null;
@@ -1183,6 +1203,8 @@ export function FinanceApp() {
             futureProjection={futureProjection}
             futureProjectionCertain={futureProjectionCertain}
             onUpdateAccountPrefs={handleUpdateAccountPrefs}
+            onSyncBank={handleSyncBank}
+            onSetCategory={(id, category) => handleUpdateTransaction(id, { category, needsReview: false })}
             onUpdateInvestment={handleUpdateInvestment}
             estimateInvestment={(inv) => estimatePortfolioYield(inv, rates).estimatedCurrentValue}
             variableSpending={variableSpending}

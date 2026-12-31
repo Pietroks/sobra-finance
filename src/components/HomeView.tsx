@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Pencil, PiggyBank, Plus, X } from 'lucide-react';
-import { FinanceState, InvestmentItem, RecurringBill, Transaction } from '../types/finance';
+import { ExpenseCategory, FinanceState, InvestmentItem, RecurringBill, Transaction } from '../types/finance';
 import {
   dailyAllowance,
   FutureMonthProjection,
@@ -14,6 +14,7 @@ import {
 import { FinancialHealth } from '../lib/health';
 import { HomeInsights } from './HomeInsights';
 import { BudgetCard } from './BudgetCard';
+import { BankSyncCard } from './BankSyncCard';
 import { BankCheckCard } from './BankCheckCard';
 import {
   dueDayInMonth,
@@ -36,6 +37,8 @@ interface HomeViewProps {
   futureProjectionCertain: FutureMonthProjection | null;
   variableSpending: VariableSpendingEstimate;
   onUpdateAccountPrefs: (patch: { variableBudget?: number | null; bankChecked?: boolean }) => Promise<boolean>;
+  onSyncBank: () => Promise<string | null>;
+  onSetCategory: (txId: string, category: ExpenseCategory) => Promise<boolean>;
   onUpdateInvestment: (id: string, patch: Partial<InvestmentItem>) => Promise<boolean>;
   estimateInvestment: (inv: InvestmentItem) => number;
   monthTransactions: Transaction[];
@@ -76,6 +79,8 @@ export function HomeView({
   futureProjectionCertain,
   variableSpending,
   onUpdateAccountPrefs,
+  onSyncBank,
+  onSetCategory,
   onUpdateInvestment,
   estimateInvestment,
   monthTransactions,
@@ -609,7 +614,19 @@ export function HomeView({
         />
       )}
 
-      {isCurrentMonth && (
+      {isCurrentMonth && state.bank?.configured && (
+        <BankSyncCard
+          bank={state.bank}
+          transactions={state.transactions}
+          investments={state.investments}
+          estimatedValue={estimateInvestment}
+          hideValues={hideValues}
+          onSync={onSyncBank}
+          onSetCategory={onSetCategory}
+        />
+      )}
+
+      {isCurrentMonth && !state.bank?.configured && (
         <BankCheckCard
           accountLabel={shortAccountLabel}
           currentBalance={summary.currentCashBalance}

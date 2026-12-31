@@ -1,0 +1,341 @@
+// Sincronização com o banco (Open Finance via Pluggy).
+// Regras:
+// - Movimentos da conta corrente a partir de bankSyncFrom entram no app, sem duplicar o que o usuário já lançou.
+// - Lançamento manual parecido (mesmo valor, data próxima) é ligado ao do banco e mantém título/categoria do usuário.
+// - Contas fixas (academia, internet, fatura...) são marcadas como pagas quando o pagamento aparece no banco.
+// - Compras do cartão de crédito NÃO viram gasto (o gasto é a fatura); elas só atualizam o valor da fatura.
+// - No fim, o saldo do app é ajustado para ficar igual ao do banco.
+import type { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { pluggyConfigured, pluggyGet, pluggyItemIds } from '@/lib/pluggy';
+import { addDays, todayInBrazil } from '@/lib/push';
+import { dueDateISO } from '@/lib/format';
+import type { BankSnapshot, ExpenseCategory } from '@/types/finance';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+type Any = any;
+
+export interface BankTx {
+  id: string;
+  date: string; // YYYY-MM-DD (horário de Brasília)
+  description: string;
+  amount: number; // positivo = entrou, negativo = saiu
+  category: string | null;
+}
+
+export interface SyncResult {
+  created: number;
+  linked: number;
+  billsPaid: number;
+  faturaUpdated: boolean;
+  balanceAdjust: number;
+  toReview: number;
+  accountBalance: number;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+function brDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+  return new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function daysBetween(a: string, b: string): number {
+  return Math.abs((Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 864e5);
+}
+
+const CATEGORY_RULES: [RegExp, ExpenseCategory][] = [
+  [/credit card payment/i, 'cartao'],
+  [/invest|fixed income|mutual fund|proceeds|savings/i, 'investimento'],
+  [/grocer|supermarket|food|eating|restaurant|bakery|bar|snack/i, 'alimentacao'],
+  [/gas station|fuel|parking|transport|taxi|ride|toll|vehicle|automotive/i, 'transporte'],
+  [/streaming|subscription/i, 'assinaturas'],
+  [/telecom|electricity|water|internet|utilit|phone/i, 'contas'],
+  [/pharmac|drugstore|health|hospital|clinic|dent|doctor|gym|fitness/i, 'saude'],
+  [/education|school|universit|course|book/i, 'educacao'],
+  [/rent|housing|condominium/i, 'moradia'],
+  [/leisure|entertainment|gaming|tickets|cinema|travel|hotel|airline|clothing|shopping/i, 'lazer'],
+];
+
+export function mapCategory(pluggyCategory: string | null, amount: number): { category: ExpenseCategory; review: boolean } {
+  const c = pluggyCategory ?? '';
+  if (amount > 0) {
+    if (/salary|payroll/i.test(c)) return { category: 'salario', review: false };
+    if (/invest|fixed income|mutual fund|proceeds/i.test(c)) return { category: 'investimento', review: false };
+    return { category: 'renda_extra', review: false };
+  }
+  for (const [re, cat] of CATEGORY_RULES) if (re.test(c)) return { category: cat, review: false };
+  return { category: 'outros', review: true };
+}
+
+function prettyTitle(description: string): string {
+  const d = description.trim().replace(/\s+/g, ' ');
+  if (/^DEBITO DE CARTAO$/i.test(d)) return 'Compra no débito';
+  if (/^PGTO FAT CARTAO/i.test(d)) return 'Pagamento da fatura';
+  if (/^APLICACAO DE CDB/i.test(d)) return 'Aplicação em CDB';
+  if (/^RESGATE/i.test(d)) return 'Resgate de investimento';
+  if (d === d.toUpperCase()) return d.charAt(0) + d.slice(1).toLowerCase();
+  return d;
+}
+
+const isGenericDebit = (t: BankTx) => /^DEBITO DE CARTAO$/i.test(t.description.trim());
+
+async function fetchAllTx(accountId: string, from: string): Promise<BankTx[]> {
+  const out: BankTx[] = [];
+  let path: string | null = `/v2/transactions?accountId=${accountId}&dateFrom=${from}`;
+  for (let i = 0; path && i < 20; i++) {
+    const page: { results: Any[]; next?: string | null } = await pluggyGet(path);
+    for (const t of page.results) {
+      const signed = t.type === 'DEBIT' ? -Math.abs(t.amount) : Math.abs(t.amount);
+      out.push({ id: t.id, date: brDate(t.date), description: String(t.description ?? ''), amount: r2(signed), category: t.category ?? null });
+    }
+    const next: string | null | undefined = page.next;
+    if (!next) break;
+    path = next.startsWith('http') ? next.replace('https://api.pluggy.ai', '') : `/v2/transactions?accountId=${accountId}&dateFrom=${from}&after=${encodeURIComponent(next)}`;
+  }
+  return out;
+}
+
+export async function syncBank(userId: string): Promise<SyncResult> {
+  if (!pluggyConfigured()) throw new Error('Pluggy não configurado');
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { transactions: true, recurringBills: true },
+  });
+  if (!user) throw new Error('Usuário não encontrado');
+
+  const today = todayInBrazil();
+  // Primeira sincronização: começa no dia da última conferência (até ali o app já batia com o banco)
+  const syncFrom =
+    user.bankSyncFrom ?? (user.lastBankCheckAt ? brDate(user.lastBankCheckAt.toISOString()) : today);
+  const fetchFrom = addDays(syncFrom, -2);
+
+  const snapshot: BankSnapshot = { accountBalance: 0, cards: [], investments: [], itemUpdatedAt: null };
+  const bankTxs: BankTx[] = [];
+
+  for (const itemId of pluggyItemIds()) {
+    const item = await pluggyGet<Any>(`/items/${itemId}`);
+    snapshot.itemUpdatedAt = item.lastUpdatedAt ?? null;
+    const accounts = await pluggyGet<{ results: Any[] }>(`/accounts?itemId=${itemId}`);
+    for (const a of accounts.results) {
+      if (a.type === 'BANK') {
+        snapshot.accountBalance = r2(snapshot.accountBalance + Number(a.balance ?? 0));
+        bankTxs.push(...(await fetchAllTx(a.id, fetchFrom)));
+      } else if (a.type === 'CREDIT') {
+        const cd = a.creditData ?? {};
+        let closedBill: { dueDate: string; total: number } | null = null;
+        try {
+          const bills = await pluggyGet<{ results: Any[] }>(`/bills?accountId=${a.id}`);
+          const upcoming = bills.results
+            .map((b: Any) => ({ dueDate: brDate(b.dueDate), total: r2(Number(b.totalAmount ?? 0)) }))
+            .filter((b) => b.dueDate >= today)
+            .sort((x, y) => (x.dueDate < y.dueDate ? -1 : 1));
+          closedBill = upcoming[0] ?? null;
+        } catch {
+          closedBill = null;
+        }
+        let recent: BankSnapshot['cards'][number]['recent'] = [];
+        try {
+          const ctx = await fetchAllTx(a.id, addDays(today, -45));
+          recent = ctx
+            .sort((x, y) => (x.date < y.date ? 1 : -1))
+            .slice(0, 60)
+            .map((t) => ({
+              date: t.date,
+              title: prettyTitle(t.description),
+              amount: r2(-t.amount),
+              category: mapCategory(t.category, -Math.abs(t.amount)).category,
+            }));
+        } catch {
+          recent = [];
+        }
+        snapshot.cards.push({
+          used: r2(Number(a.balance ?? 0)),
+          limit: r2(Number(cd.creditLimit ?? 0)),
+          available: r2(Number(cd.availableCreditLimit ?? 0)),
+          closedBill,
+          recent,
+        });
+      }
+    }
+    try {
+      const inv = await pluggyGet<{ results: Any[] }>(`/investments?itemId=${itemId}`);
+      for (const i of inv.results) {
+        snapshot.investments.push({
+          name: String(i.name ?? '').trim(),
+          type: String(i.subtype ?? i.type ?? ''),
+          net: r2(Number(i.amountWithdrawal ?? i.balance ?? 0)),
+          gross: r2(Number(i.amount ?? i.balance ?? 0)),
+          applied: i.amountOriginal != null ? r2(Number(i.amountOriginal)) : null,
+          rate: i.rate != null ? Number(i.rate) : null,
+        });
+      }
+    } catch {
+      /* investimentos são opcionais */
+    }
+  }
+
+  // ---------- Conciliação dos movimentos da conta ----------
+  const ignored = new Set(user.bankIgnoredIds ?? []);
+  const known = new Set(user.transactions.map((t) => t.bankTxId).filter(Boolean) as string[]);
+  const pool = user.transactions.filter((t) => !t.bankTxId); // lançamentos ainda não ligados ao banco
+  const usedIds = new Set<string>();
+  const materialized = new Set(user.transactions.filter((t) => t.recurringRuleId).map((t) => `${t.recurringRuleId}|${t.monthKey}`));
+
+  const ops: Prisma.PrismaPromise<unknown>[] = [];
+  const result: SyncResult = { created: 0, linked: 0, billsPaid: 0, faturaUpdated: false, balanceAdjust: 0, toReview: 0, accountBalance: snapshot.accountBalance };
+
+  const fresh = bankTxs
+    .filter((t) => t.date >= syncFrom && !known.has(t.id) && !ignored.has(t.id) && t.amount !== 0)
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+
+  for (const bt of fresh) {
+    const kind = bt.amount > 0 ? 'income' : 'expense';
+    const amount = Math.abs(bt.amount);
+    const mapped = mapCategory(bt.category, bt.amount);
+    const isCardPayment = mapped.category === 'cartao' || /PGTO FAT CARTAO/i.test(bt.description);
+    const isInvestment = mapped.category === 'investimento' || /CDB|APLICACAO|RESGATE/i.test(bt.description);
+
+    const candidates = pool.filter((t) => !usedIds.has(t.id) && t.kind === kind);
+    const score = (t: (typeof pool)[number]) => daysBetween(t.date, bt.date);
+    const pick = (list: typeof candidates) => list.sort((a, b) => score(a) - score(b))[0];
+
+    // 1) mesmo valor, até 3 dias de diferença (lançamento manual ou conta já lançada)
+    let match = pick(candidates.filter((t) => Math.abs(t.amount - amount) < 0.01 && score(t) <= 3));
+    // 2) conta prevista não paga (fatura, resgate planejado, salário previsto): valor parecido, até 7 dias
+    if (!match) {
+      match = pick(
+        candidates.filter(
+          (t) =>
+            !t.isPaid &&
+            score(t) <= 7 &&
+            (isCardPayment ? t.category === 'cartao' : isInvestment ? t.category === 'investimento' : Math.abs(t.amount - amount) <= Math.max(2, t.amount * 0.1))
+        )
+      );
+    }
+    // 3) lançamento manual com pequena diferença de valor (erro de digitação), até 1 dia
+    if (!match) {
+      match = pick(candidates.filter((t) => t.isPaid && score(t) <= 1 && Math.abs(t.amount - amount) <= Math.max(2, amount * 0.03)));
+    }
+
+    if (match) {
+      usedIds.add(match.id);
+      const data: Prisma.TransactionUpdateInput = { bankTxId: bt.id, isPaid: true };
+      if (Math.abs(match.amount - amount) >= 0.01) data.amount = amount;
+      if (!match.isPaid) {
+        data.date = bt.date;
+        data.monthKey = bt.date.slice(0, 7);
+        result.billsPaid += 1;
+      } else {
+        result.linked += 1;
+      }
+      ops.push(prisma.transaction.update({ where: { id: match.id }, data }));
+      continue;
+    }
+
+    // 4) conta fixa ainda não lançada no mês (ex.: academia): cria já ligada à conta fixa
+    const monthKey = bt.date.slice(0, 7);
+    const bill = user.recurringBills.find(
+      (b) =>
+        b.active &&
+        b.kind === kind &&
+        (!b.startMonth || monthKey >= b.startMonth) &&
+        (!b.endMonth || monthKey <= b.endMonth) &&
+        !materialized.has(`${b.id}|${monthKey}`) &&
+        daysBetween(dueDateISO(b.dayOfMonth, monthKey), bt.date) <= 6 &&
+        (isCardPayment ? b.category === 'cartao' : Math.abs(b.amount - amount) < 0.01)
+    );
+    if (bill) {
+      materialized.add(`${bill.id}|${monthKey}`);
+      ops.push(
+        prisma.transaction.create({
+          data: {
+            userId, title: bill.title, amount, kind, category: bill.category, date: bt.date, monthKey,
+            frequency: 'recurring', isMandatory: bill.isMandatory, isPaid: true, recurringRuleId: bill.id,
+            source: 'pluggy', bankTxId: bt.id,
+          },
+        })
+      );
+      result.billsPaid += 1;
+      continue;
+    }
+
+    // 5) novo movimento
+    const review = kind === 'expense' && !isInvestment && !isCardPayment && (mapped.review || isGenericDebit(bt));
+    if (review) result.toReview += 1;
+    ops.push(
+      prisma.transaction.create({
+        data: {
+          userId,
+          title: prettyTitle(bt.description),
+          amount,
+          kind,
+          category: isInvestment ? 'investimento' : isCardPayment ? 'cartao' : mapped.category,
+          date: bt.date,
+          monthKey,
+          frequency: 'daily',
+          isMandatory: isCardPayment,
+          isPaid: true,
+          source: 'pluggy',
+          bankTxId: bt.id,
+          needsReview: review,
+        },
+      })
+    );
+    result.created += 1;
+  }
+
+  if (ops.length) await prisma.$transaction(ops);
+
+  // ---------- Fatura do cartão: valor real na conta fixa da fatura ----------
+  const card = snapshot.cards[0];
+  if (card) {
+    const after = await prisma.transaction.findMany({
+      where: { userId, category: 'cartao', isPaid: false, date: { gte: addDays(today, -5) } },
+      orderBy: { date: 'asc' },
+    });
+    const target = after[0];
+    if (target) {
+      // Fatura já fechada e do mesmo mês: valor exato. Fatura ainda aberta: só sobe se já passou do previsto
+      // (no começo do ciclo o total usado é pequeno e não pode baixar a previsão).
+      const closed = card.closedBill && card.closedBill.dueDate.slice(0, 7) === target.monthKey ? card.closedBill.total : null;
+      const value = closed ?? (card.used > target.amount ? card.used : null);
+      if (value !== null && value > 0 && Math.abs(target.amount - value) >= 0.01) {
+        await prisma.transaction.update({ where: { id: target.id }, data: { amount: value } });
+        result.faturaUpdated = true;
+      }
+    }
+  }
+
+  // ---------- Saldo: o app passa a mostrar exatamente o saldo do banco ----------
+  const fresh2 = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { initialBalance: true, balanceMonth: true, transactions: { select: { amount: true, kind: true, isPaid: true, monthKey: true } } },
+  });
+  if (fresh2) {
+    const bm = fresh2.balanceMonth ?? today.slice(0, 7);
+    const appBalance =
+      fresh2.initialBalance +
+      fresh2.transactions
+        .filter((t) => t.isPaid && t.monthKey >= bm)
+        .reduce((acc, t) => acc + (t.kind === 'income' ? t.amount : -t.amount), 0);
+    const diff = r2(snapshot.accountBalance - appBalance);
+    if (Math.abs(diff) >= 0.01) {
+      await prisma.user.update({ where: { id: userId }, data: { initialBalance: r2(fresh2.initialBalance + diff) } });
+      result.balanceAdjust = diff;
+    }
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      bankSyncFrom: syncFrom,
+      bankLastSyncAt: new Date(),
+      lastBankCheckAt: new Date(),
+      bankSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+    },
+  });
+
+  return result;
+}

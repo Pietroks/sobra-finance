@@ -33,6 +33,8 @@ export interface Transaction {
   installmentTotal?: number;
   notes?: string;
   source?: 'manual' | 'c6_csv' | 'pluggy';
+  bankTxId?: string | null;
+  needsReview?: boolean;
 }
 
 export interface RecurringBill {
@@ -95,6 +97,28 @@ export interface BankSyncConfig {
   lastSyncAt?: string;
 }
 
+export interface BankCardSnapshot {
+  used: number; // fatura em aberto (total usado do limite)
+  limit: number;
+  available: number;
+  closedBill?: { dueDate: string; total: number } | null; // última fatura fechada ainda a vencer
+  recent: { date: string; title: string; amount: number; category: string }[];
+}
+
+export interface BankSnapshot {
+  accountBalance: number;
+  cards: BankCardSnapshot[];
+  investments: { name: string; type: string; net: number; gross: number; applied: number | null; rate: number | null }[];
+  itemUpdatedAt?: string | null;
+}
+
+export interface BankState {
+  configured: boolean;
+  lastSyncAt: string | null;
+  syncFrom: string | null;
+  snapshot: BankSnapshot | null;
+}
+
 export interface FinanceState {
   accountName: string;
   initialBalance: number; // Saldo de abertura da conta no início de balanceMonth
@@ -106,6 +130,7 @@ export interface FinanceState {
   recurringBills: RecurringBill[];
   investments: InvestmentItem[];
   bankSync: BankSyncConfig;
+  bank?: BankState | null;
   updatedAt: string;
 }
 

@@ -43,6 +43,14 @@ export async function pluggyGet<T = unknown>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+export async function getPluggyOwnerId(): Promise<string | null> {
+  const ownerEmail = process.env.PLUGGY_OWNER_EMAIL?.trim().toLowerCase();
+  const u = ownerEmail
+    ? await prisma.user.findUnique({ where: { email: ownerEmail }, select: { id: true } })
+    : await prisma.user.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true } });
+  return u?.id ?? null;
+}
+
 // As credenciais são de uma pessoa: só o dono do app (primeira conta criada, ou PLUGGY_OWNER_EMAIL) usa a integração
 export async function isPluggyOwner(userId: string): Promise<boolean> {
   const ownerEmail = process.env.PLUGGY_OWNER_EMAIL?.trim().toLowerCase();

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { isPluggyOwner, pluggyConfigured } from '@/lib/pluggy';
 
 export async function GET() {
   const session = await getSession();
@@ -40,8 +41,16 @@ export async function GET() {
     monthlyBudgetAlertPercent: 75,
     bankSync: {
       bankName: 'C6 Bank',
-      mode: 'manual',
+      mode: pluggyConfigured() ? 'pluggy_ready' : 'manual',
     },
+    bank: (await isPluggyOwner(user.id)) && pluggyConfigured()
+      ? {
+          configured: true,
+          lastSyncAt: user.bankLastSyncAt ? user.bankLastSyncAt.toISOString() : null,
+          syncFrom: user.bankSyncFrom ?? null,
+          snapshot: user.bankSnapshot ?? null,
+        }
+      : null,
     transactions: user.transactions,
     recurringBills: user.recurringBills,
     investments: user.investments,
