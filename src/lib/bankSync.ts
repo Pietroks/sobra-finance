@@ -32,6 +32,7 @@ export interface SyncResult {
   toReview: number;
   accountBalance: number;
   investmentsUpdated: number;
+  newBankInvestments: number; // aplicações novas no banco que ainda não foram ligadas
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -190,7 +191,7 @@ export async function syncBank(userId: string): Promise<SyncResult> {
   const materialized = new Set(user.transactions.filter((t) => t.recurringRuleId).map((t) => `${t.recurringRuleId}|${t.monthKey}`));
 
   const ops: Prisma.PrismaPromise<unknown>[] = [];
-  const result: SyncResult = { created: 0, linked: 0, billsPaid: 0, faturaUpdated: false, balanceAdjust: 0, toReview: 0, accountBalance: snapshot.accountBalance, investmentsUpdated: 0 };
+  const result: SyncResult = { created: 0, linked: 0, billsPaid: 0, faturaUpdated: false, balanceAdjust: 0, toReview: 0, accountBalance: snapshot.accountBalance, investmentsUpdated: 0, newBankInvestments: 0 };
 
   const fresh = bankTxs
     .filter((t) => t.date >= syncFrom && !known.has(t.id) && !ignored.has(t.id) && t.amount !== 0)
@@ -320,15 +321,49 @@ export async function syncBank(userId: string): Promise<SyncResult> {
   // Só mexe nos itens que o usuário ligou a investimentos do banco; o resto continua como estava.
   if (snapshot.investments.length > 0) {
     const byId = new Map(snapshot.investments.map((i) => [i.id, i]));
-    const linked = await prisma.investment.findMany({
-      where: { userId, NOT: { bankInvestmentIds: { isEmpty: true } } },
+    const appInvestments = await prisma.investment.findMany({ where: { userId } });
+    const linkedIds = new Set(appInvestments.flatMap((i) => i.bankInvestmentIds));
+    const bankDataAt = snapshot.itemUpdatedAt ? new Date(snapshot.itemUpdatedAt) : new Date();
+    const asOf = snapshot.itemUpdatedAt ? brDate(snapshot.itemUpdatedAt) : today;
+
+    // Aportes/resgates feitos pelo app ("Aporte: Nome", "Resgate: Nome", "Cofrinho: Nome") nos últimos 20 dias
+    const movements = await prisma.transaction.findMany({
+      where: { userId, category: 'investimento', date: { gte: addDays(today, -20) }, OR: [{ title: { startsWith: 'Aporte: ' } }, { title: { startsWith: 'Resgate: ' } }, { title: { startsWith: 'Cofrinho: ' } }] },
+      select: { id: true, title: true, amount: true, kind: true, createdAt: true },
     });
-    for (const inv of linked) {
+    const movementInvestment = (title: string) => {
+      const name = title.replace(/^(Aporte|Resgate|Cofrinho): /, '').trim().toLowerCase();
+      const found = appInvestments.filter((i) => i.name.trim().toLowerCase() === name);
+      return found.length === 1 ? found[0] : null;
+    };
+
+    // Aplicação nova no banco: liga sozinha ao investimento que recebeu um aporte do mesmo valor no app
+    const usedMovements = new Set<string>();
+    for (const b of snapshot.investments) {
+      if (b.net <= 0 || linkedIds.has(b.id) || b.applied == null) continue;
+      const mov = movements.find(
+        (m) => m.kind === 'expense' && m.title.startsWith('Aporte: ') && !usedMovements.has(m.id) && Math.abs(m.amount - (b.applied as number)) < 0.01
+      );
+      const target = mov ? movementInvestment(mov.title) : null;
+      if (!mov || !target) {
+        result.newBankInvestments += 1; // fica "sem ligar" para o usuário escolher
+        continue;
+      }
+      usedMovements.add(mov.id);
+      linkedIds.add(b.id);
+      target.bankInvestmentIds = [...target.bankInvestmentIds, b.id];
+      await prisma.investment.update({ where: { id: target.id }, data: { bankInvestmentIds: target.bankInvestmentIds } });
+    }
+
+    for (const inv of appInvestments) {
+      if (inv.bankInvestmentIds.length === 0) continue;
       const parts = inv.bankInvestmentIds.map((id) => byId.get(id)).filter(Boolean) as BankSnapshot['investments'];
       if (parts.length === 0) continue; // ids sumiram do banco: não zera o investimento por engano
+      // Aporte/resgate lançado no app depois do último dado do banco: espera o banco mostrar, senão desfaria o lançamento
+      const pending = movements.some((m) => m.createdAt > bankDataAt && movementInvestment(m.title)?.id === inv.id);
+      if (pending) continue;
       const net = r2(parts.reduce((s, p) => s + p.net, 0));
       // A base do rendimento estimado é o dia em que o banco informou o valor (a Pluggy atualiza 1x por dia)
-      const asOf = snapshot.itemUpdatedAt ? brDate(snapshot.itemUpdatedAt) : today;
       if (Math.abs(net - inv.currentValue) >= 0.01 || inv.startDate !== asOf) {
         await prisma.investment.update({ where: { id: inv.id }, data: { currentValue: net, startDate: asOf } });
         result.investmentsUpdated += 1;

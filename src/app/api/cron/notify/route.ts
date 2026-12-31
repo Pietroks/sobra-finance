@@ -45,6 +45,14 @@ export async function GET(request: Request) {
       try {
         const r = await syncBank(ownerId);
         bankSync = r;
+        if (r.newBankInvestments > 0 && (await once(ownerId, 'bank_new_investment', today))) {
+          await sendPushToUser(ownerId, {
+            title: 'Aplicação nova no banco',
+            body: 'Apareceu uma aplicação no C6 que o app não sabe a qual investimento pertence. Toque para escolher.',
+            url: '/',
+            tag: 'bank_new_investment',
+          });
+        }
         const pending = await prisma.transaction.count({ where: { userId: ownerId, needsReview: true } });
         if (pending > 0 && r.toReview > 0 && (await once(ownerId, 'bank_review', today))) {
           await sendPushToUser(ownerId, {
