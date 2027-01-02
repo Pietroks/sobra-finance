@@ -9,13 +9,32 @@ interface SyncResponse {
   faturaUpdated?: boolean;
   investmentsUpdated?: number;
   balanceAdjust?: number;
-  bankRefreshed?: boolean;
   bankDataAt?: string | null;
   pendingInBank?: number;
   error?: string;
 }
 
 const plural = (n: number, one: string, many: string) => (n > 1 ? many : one);
+
+/** "hoje, 20:14" / "ontem, 20:14" / "30/12, 20:14" */
+export function bankDataLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const day = (x: Date) => x.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const time = d.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+  if (day(d) === day(now)) return `hoje, ${time}`;
+  if (day(d) === day(new Date(now.getTime() - 864e5))) return `ontem, ${time}`;
+  return `${d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' })}, ${time}`;
+}
+
+/** A Pluggy atualiza o C6 por volta das 20h; ao abrir o app, vale buscar se pode haver dado mais novo que a última sincronização. */
+export function shouldAutoSync(lastSyncAt: string | null, bankDataAt: string | null | undefined, now = new Date()): boolean {
+  if (!lastSyncAt) return true;
+  const last = Date.parse(lastSyncAt);
+  if (now.getTime() - last < 30 * 60 * 1000) return false; // sincronizou há pouco
+  // Dado do banco com mais de 20h: pode já ter saído a atualização da noite
+  const dataAge = bankDataAt ? now.getTime() - Date.parse(bankDataAt) : Infinity;
+  return dataAge > 20 * 3600 * 1000 || now.getTime() - last > 6 * 3600 * 1000;
+}
 
 /** Resumo em português do que a sincronização com o banco fez. */
 export function describeSync(data: SyncResponse): string {
@@ -36,23 +55,16 @@ export function describeSync(data: SyncResponse): string {
   const pending = data.pendingInBank
     ? ` ${data.pendingInBank} ${plural(data.pendingInBank, 'lançamento seu ainda não aparece', 'lançamentos seus ainda não aparecem')} no banco (continua${data.pendingInBank > 1 ? 'm' : ''} contando no saldo).`
     : '';
-  const when =
-    data.bankRefreshed === false && data.bankDataAt
-      ? ` O banco não liberou dados novos agora; usei os de ${new Date(data.bankDataAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.`
-      : '';
+  const when = data.bankDataAt ? ` Dados do banco de ${bankDataLabel(data.bankDataAt)}.` : '';
   return head + adj + pending + when;
 }
 
 /** Ações da sincronização com o banco (Open Finance). Recarrega os dados do app depois. */
 export function useBankActions(reload: () => Promise<void>) {
   // Busca no banco os movimentos, a fatura, os investimentos e o saldo
-  async function syncBank(refresh = true): Promise<string | null> {
+  async function syncBank(): Promise<string | null> {
     try {
-      const res = await fetch('/api/bank/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh }),
-      });
+      const res = await fetch('/api/bank/sync', { method: 'POST' });
       const data = (await res.json().catch(() => ({}))) as SyncResponse;
       if (!res.ok) return data.error ?? 'Não foi possível sincronizar agora.';
       await reload();
@@ -74,7 +86,7 @@ export function useBankActions(reload: () => Promise<void>) {
         const data = (await res.json().catch(() => ({}))) as SyncResponse;
         return data.error ?? 'Não foi possível ligar o investimento.';
       }
-      return await syncBank(false);
+      return await syncBank();
     } catch {
       return 'Sem conexão. Tente de novo.';
     }

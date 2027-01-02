@@ -43,32 +43,6 @@ export async function pluggyGet<T = unknown>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/**
- * Pede à Pluggy para buscar os dados no banco agora (em vez de esperar a atualização diária)
- * e espera terminar, até `timeoutMs`. Se a Pluggy recusar (limite de atualizações, permissão), segue com o que tem.
- */
-export async function refreshItem(itemId: string, timeoutMs = 35000): Promise<{ refreshed: boolean; reason?: string }> {
-  const key = await apiKey();
-  const before = Date.now();
-  const res = await fetch(`${BASE}/items/${itemId}`, {
-    method: 'PATCH',
-    headers: { 'X-API-KEY': key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
-  }).catch(() => null);
-  if (!res || !res.ok) return { refreshed: false, reason: res ? `status ${res.status}` : 'sem resposta' };
-  while (Date.now() - before < timeoutMs) {
-    await new Promise((r) => setTimeout(r, 3000));
-    const item = await pluggyGet<{ status?: string; executionStatus?: string; lastUpdatedAt?: string }>(`/items/${itemId}`).catch(() => null);
-    if (!item) continue;
-    const done = item.status === 'UPDATED' && item.lastUpdatedAt && Date.parse(item.lastUpdatedAt) >= before - 5000;
-    if (done) return { refreshed: true };
-    if (item.status === 'LOGIN_ERROR' || item.status === 'OUTDATED') return { refreshed: false, reason: item.status };
-  }
-  return { refreshed: false, reason: 'demorou' };
-}
-
 export async function getPluggyOwnerId(): Promise<string | null> {
   const ownerEmail = process.env.PLUGGY_OWNER_EMAIL?.trim().toLowerCase();
   const u = ownerEmail

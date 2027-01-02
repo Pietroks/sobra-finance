@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { CreditCard, Landmark, RefreshCw } from 'lucide-react';
 import { BankState, ExpenseCategory, InvestmentItem, Transaction } from '../types/finance';
 import { CATEGORY_META, formatBRL, getTodayISO } from '../lib/format';
+import { bankDataLabel } from '../hooks/useBankActions';
 
 const REVIEW_CATEGORIES: ExpenseCategory[] = [
   'alimentacao',
@@ -130,7 +131,7 @@ export function BankSyncCard({
       )}
       {snap?.itemUpdatedAt && (
         <p className="mt-1 text-[10px] text-ink-muted">
-          Dados do banco de {new Date(snap.itemUpdatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+          Dados do banco de {bankDataLabel(snap.itemUpdatedAt)}. O C6 manda dados novos 1x por dia, por volta das 20h; o app busca sozinho.
         </p>
       )}
 

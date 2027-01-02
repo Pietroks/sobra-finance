@@ -30,7 +30,7 @@ import { MonthSelector } from './MonthSelector';
 import { BottomNav } from './BottomNav';
 import { ErrorBanner, InfoBanner, UndoToast } from './AppToasts';
 import { useFeedback } from '../hooks/useFeedback';
-import { useBankActions } from '../hooks/useBankActions';
+import { shouldAutoSync, useBankActions } from '../hooks/useBankActions';
 import { HomeView } from './HomeView';
 import { AuthScreen } from './AuthScreen';
 import type { TransactionFilterMode } from './TransactionsView';
@@ -178,6 +178,15 @@ export function FinanceApp() {
   }, [state]);
 
   const { syncBank: handleSyncBank, linkBankInvestment: handleLinkBankInvestment } = useBankActions(loadFinanceData);
+
+  // Ao abrir o app: se o banco pode ter dado mais novo (atualização das ~20h), sincroniza em segundo plano
+  const [autoSyncDone, setAutoSyncDone] = useState(false);
+  useEffect(() => {
+    if (autoSyncDone || !state?.bank?.configured) return;
+    setAutoSyncDone(true);
+    if (shouldAutoSync(state.bank.lastSyncAt, state.bank.snapshot?.itemUpdatedAt)) void handleSyncBank();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.bank, autoSyncDone]);
 
   // Salva teto de gastos e/ou marca a conferência com o banco
   async function handleUpdateAccountPrefs(patch: {

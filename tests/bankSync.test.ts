@@ -44,3 +44,23 @@ describe('resumo da sincronização', () => {
     expect(describeSync({ balanceAdjust: -1.17 })).toContain('Saldo ajustado em');
   });
 });
+
+import { bankDataLabel, shouldAutoSync } from '../src/hooks/useBankActions';
+
+describe('atualização automática ao abrir o app', () => {
+  const now = new Date('2027-01-01T23:45:00Z'); // 20:45 em Brasília
+  it('busca depois da atualização da noite', () => {
+    expect(shouldAutoSync('2027-01-01T11:34:00Z', '2026-12-31T23:13:00Z', now)).toBe(true);
+  });
+  it('não busca se acabou de sincronizar', () => {
+    expect(shouldAutoSync('2027-01-01T23:30:00Z', '2026-12-31T23:13:00Z', now)).toBe(false);
+  });
+  it('busca se nunca sincronizou', () => {
+    expect(shouldAutoSync(null, null, now)).toBe(true);
+  });
+  it('mostra a data do dado de forma curta', () => {
+    expect(bankDataLabel('2027-01-01T23:14:00Z', now)).toBe('hoje, 20:14');
+    expect(bankDataLabel('2026-12-31T23:13:00Z', now)).toBe('ontem, 20:13');
+    expect(bankDataLabel('2026-12-29T23:13:00Z', now)).toBe('29/12, 20:13');
+  });
+});

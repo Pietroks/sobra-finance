@@ -7,7 +7,7 @@
 // - No fim, o saldo do app é ajustado para ficar igual ao do banco.
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { pluggyConfigured, pluggyGet, pluggyItemIds, refreshItem } from '@/lib/pluggy';
+import { pluggyConfigured, pluggyGet, pluggyItemIds } from '@/lib/pluggy';
 import { addDays, todayInBrazil } from '@/lib/push';
 import { dueDateISO } from '@/lib/format';
 import type { BankSnapshot, ExpenseCategory } from '@/types/finance';
@@ -33,7 +33,6 @@ export interface SyncResult {
   accountBalance: number;
   investmentsUpdated: number;
   newBankInvestments: number; // aplicações novas no banco que ainda não foram ligadas
-  bankRefreshed: boolean; // o banco mandou dados de agora (senão, os da última atualização diária)
   bankDataAt: string | null; // quando o banco gerou os dados usados
   pendingInBank: number; // lançamentos seus mais novos que o dado do banco (ainda não aparecem lá)
 }
@@ -104,7 +103,7 @@ async function fetchAllTx(accountId: string, from: string): Promise<BankTx[]> {
   return out;
 }
 
-export async function syncBank(userId: string, options: { refresh?: boolean } = {}): Promise<SyncResult> {
+export async function syncBank(userId: string): Promise<SyncResult> {
   if (!pluggyConfigured()) throw new Error('Pluggy não configurado');
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -118,16 +117,10 @@ export async function syncBank(userId: string, options: { refresh?: boolean } = 
     user.bankSyncFrom ?? (user.lastBankCheckAt ? brDate(user.lastBankCheckAt.toISOString()) : today);
   const fetchFrom = addDays(syncFrom, -2);
 
-  const result0 = { bankRefreshed: false };
   const snapshot: BankSnapshot = { accountBalance: 0, cards: [], investments: [], itemUpdatedAt: null, itemStatus: null };
   const bankTxs: BankTx[] = [];
 
   for (const itemId of pluggyItemIds()) {
-    // Sincronização pelo botão: pede ao banco os dados de agora
-    if (options.refresh) {
-      const r = await refreshItem(itemId);
-      result0.bankRefreshed = result0.bankRefreshed || r.refreshed;
-    }
     const item = await pluggyGet<Any>(`/items/${itemId}`);
     snapshot.itemUpdatedAt = item.lastUpdatedAt ?? null;
     snapshot.itemStatus = item.status ?? null;
@@ -200,7 +193,7 @@ export async function syncBank(userId: string, options: { refresh?: boolean } = 
   const materialized = new Set(user.transactions.filter((t) => t.recurringRuleId).map((t) => `${t.recurringRuleId}|${t.monthKey}`));
 
   const ops: Prisma.PrismaPromise<unknown>[] = [];
-  const result: SyncResult = { created: 0, linked: 0, billsPaid: 0, faturaUpdated: false, balanceAdjust: 0, toReview: 0, accountBalance: snapshot.accountBalance, investmentsUpdated: 0, newBankInvestments: 0, bankRefreshed: result0.bankRefreshed, bankDataAt: snapshot.itemUpdatedAt ?? null, pendingInBank: 0 };
+  const result: SyncResult = { created: 0, linked: 0, billsPaid: 0, faturaUpdated: false, balanceAdjust: 0, toReview: 0, accountBalance: snapshot.accountBalance, investmentsUpdated: 0, newBankInvestments: 0, bankDataAt: snapshot.itemUpdatedAt ?? null, pendingInBank: 0 };
 
   const fresh = bankTxs
     .filter((t) => t.date >= syncFrom && !known.has(t.id) && !ignored.has(t.id) && t.amount !== 0)

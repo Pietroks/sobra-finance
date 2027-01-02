@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Pencil, PiggyBank, Plus, RefreshCw, X } from 'lucide-react';
+import { Check, Pencil, PiggyBank, Plus, X } from 'lucide-react';
+import { bankDataLabel } from '../hooks/useBankActions';
 import { ExpenseCategory, FinanceState, InvestmentItem, RecurringBill, Transaction } from '../types/finance';
 import {
   dailyAllowance,
@@ -105,8 +106,6 @@ export function HomeView({
   onGoToVariableExpenses,
 }: HomeViewProps) {
   const [editingBalance, setEditingBalance] = useState(false);
-  const [heroSyncing, setHeroSyncing] = useState(false);
-  const [heroSyncMsg, setHeroSyncMsg] = useState<string | null>(null);
   const [balanceInput, setBalanceInput] = useState(String(summary.currentCashBalance.toFixed(2)));
   const [balanceIsNegative, setBalanceIsNegative] = useState(false);
   const [balanceError, setBalanceError] = useState<string | null>(null);
@@ -259,22 +258,7 @@ export function HomeView({
                 ? `Sobra prevista em ${formatMonthLabel(summary.monthKey)}`
                 : `Fluxo de ${formatMonthLabel(summary.monthKey)}`}
           </span>
-          {isCurrentMonth && state.bank?.configured ? (
-            <button
-              type="button"
-              disabled={heroSyncing}
-              onClick={async () => {
-                setHeroSyncing(true);
-                setHeroSyncMsg(null);
-                setHeroSyncMsg(await onSyncBank());
-                setHeroSyncing(false);
-              }}
-              className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-surface px-3.5 text-xs font-semibold text-ink-secondary transition hover:text-ink disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 text-mint ${heroSyncing ? 'animate-spin' : ''}`} />
-              {heroSyncing ? 'Buscando no banco...' : 'Sincronizar saldo'}
-            </button>
-          ) : isCurrentMonth ? (
+          {isCurrentMonth && state.bank?.configured ? null : isCurrentMonth ? (
             <button
               type="button"
               onClick={() => (editingBalance ? setEditingBalance(false) : openBalanceEditor())}
@@ -302,9 +286,9 @@ export function HomeView({
           {formatBRL(heroValue, hideValues)}
         </h1>
 
-        {isCurrentMonth && heroSyncMsg && (
-          <p role="status" className="mt-2 rounded-xl border border-mint/30 bg-mint/10 px-3 py-2 text-[11px] leading-relaxed text-ink">
-            {heroSyncMsg}
+        {isCurrentMonth && state.bank?.snapshot?.itemUpdatedAt && (
+          <p className="mt-1.5 text-[11px] text-ink-muted">
+            Saldo conferido com o banco: dados de {bankDataLabel(state.bank.snapshot.itemUpdatedAt)}
           </p>
         )}
 
